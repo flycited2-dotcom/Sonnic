@@ -5,10 +5,18 @@ async function installSpeechDouble(page: Page) {
   await page.addInitScript(() => {
     class FakeSpeech {
       lang = ""; continuous = false; interimResults = false;
+      onspeechstart: (() => void) | null = null; onspeechend: (() => void) | null = null;
       onaudiostart: (() => void) | null = null; onstart: (() => void) | null = null; onend: (() => void) | null = null;
       onresult: ((event: unknown) => void) | null = null; onerror: ((event: unknown) => void) | null = null;
-      constructor() { (window as unknown as {speech: FakeSpeech}).speech = this; }
-      start() { this.onstart?.(); this.onaudiostart?.(); }
+      constructor() {
+        const win=window as unknown as {speech:FakeSpeech;speechInstances?:FakeSpeech[]};
+        win.speech=this;(win.speechInstances??=[]).push(this);
+        sessionStorage.setItem("sonnic.test.speechConstructors",String(Number(sessionStorage.getItem("sonnic.test.speechConstructors")||0)+1));
+      }
+      start() {
+        sessionStorage.setItem("sonnic.test.speechStarts",String(Number(sessionStorage.getItem("sonnic.test.speechStarts")||0)+1));
+        this.onstart?.(); this.onaudiostart?.();
+      }
       stop() { this.onend?.(); }
       abort() { this.onend?.(); }
       emit(text: string, isFinal = true) { this.onresult?.({results:[{isFinal,0:{transcript:text}}]}); }
@@ -59,7 +67,7 @@ test("speech contract: cancellation discards transcript and ignores late events"
   await expect(page.locator("#dream")).toHaveValue("Исходный текст остаётся без изменений.");
 });
 
-for (const [code, message] of [["not-allowed","Доступ к микрофону запрещён"],["audio-capture","Микрофон не найден"],["network","Сервис распознавания недоступен по сети"],["no-speech","Речь не распознана"]]) {
+for (const [code, message] of [["not-allowed","Доступ к микрофону запрещён"],["audio-capture","Микрофон не найден"],["network","Сервис распознавания недоступен по сети"]]) {
   test(`speech contract: ${code}`, async ({ page }) => {
     await installSpeechDouble(page); await page.goto("/");
     await page.getByRole("button", {name:"Наговорить сон"}).click();
@@ -91,8 +99,9 @@ test("speech contract: interim text is not committed", async ({ page }) => {
   await expect(page.locator("#dream")).toHaveValue("Этот текст написан до начала записи.");
 });
 
-test("speech: immediate end reports disconnect, preserves draft and never restarts", async ({ page }) => {
-  await installSpeechDouble(page); await page.goto("/");
+test("speech: end before audio reports disconnect, preserves draft and never restarts", async ({ page }) => {
+  await installSpeechDouble(page); await page.goto("/");await page.clock.install();
+  await page.evaluate(()=>{(window as unknown as {SpeechRecognition:{prototype:{start:()=>void}}}).SpeechRecognition.prototype.start=function(this:{onstart?:()=>void}){this.onstart?.();};});
   await page.locator("#dream").fill("приснился синий попугай");
   await page.getByRole("button", {name:"Наговорить сон"}).click();
   await page.evaluate(() => (window as unknown as {speech:{onend:()=>void}}).speech.onend());
@@ -100,8 +109,10 @@ test("speech: immediate end reports disconnect, preserves draft and never restar
   await expect(page.locator("#dream")).toHaveValue("приснился синий попугай");
   await expect(page.locator("#dream")).toBeEditable();
   await page.getByText("Подробности остановки",{exact:true}).click();
-  await expect(page.locator(".voice-input code")).toContainText("ended-early; start=true; audio=true; stop=false");
+  await expect(page.locator(".voice-input code")).toContainText("ended-early; start=true; audio=false; stop=false");
   await expect(page.getByRole("button",{name:"Наговорить сон"})).toBeEnabled();
+  await page.clock.fastForward(5000);
+  expect(await page.evaluate(()=>(window as unknown as {speechInstances:unknown[]}).speechInstances.length)).toBe(1);
 });
 
 test("bridge speech: do not request growing partial hypotheses from the provider", async ({ page }) => {
@@ -200,4 +211,174 @@ test("bridge speech locks the draft and result language until recording finishes
   await expect(page.getByLabel("Ваш сон",{exact:true})).toHaveValue("Мне приснился знакомый дом.\nВ окне горел свет.");
   await expect(page.getByLabel("Ваш сон",{exact:true})).toBeEditable();
   await expect(page.getByLabel("Язык результата")).toBeEnabled();
+});
+
+
+
+test("speech: a browser end waits for a user click instead of repeatedly reopening the microphone",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.locator('#dream').fill('Мой черновик.');
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{
+    const win=window as any;
+    win.speech.emit('Я стоял у реки.');
+    win.lateSpeechResult=win.speech.onresult;win.lateSpeechEnd=win.speech.onend;
+    win.speech.onend();
+  });
+  await expect(page.locator('.voice-status')).toContainText('Диктовка на паузе');
+  await expect(page.getByRole('button',{name:'Продолжить диктовку'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Остановить и вставить'})).toBeEnabled();
+  await page.clock.fastForward(120000);
+  await page.evaluate(()=>{for(let n=0;n<20;n++)(window as any).lateSpeechEnd?.();});
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+  await expect(page.locator('.voice-status')).toContainText('Диктовка на паузе');
+  await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+  await expect(page.locator('.voice-status')).toContainText('Слушаем');
+  await page.evaluate(()=>{
+    const win=window as any;
+    win.lateSpeechResult?.({results:[{isFinal:true,0:{transcript:'Поздний старый фрагмент.'}}]});
+    win.speech.emit('За водой был дом.');win.speech.emit('За водой был дом.');
+  });
+  await expect(page.locator('.voice-preview')).toHaveText('Я стоял у реки. За водой был дом.');
+  await page.getByRole('button',{name:'Остановить и вставить'}).click();
+  await expect(page.locator('#dream')).toHaveValue('Мой черновик.\nЯ стоял у реки. За водой был дом.');
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('2');
+});
+
+test("speech: no-speech pauses without restart and an intentional repeated phrase survives manual resume",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit('Там был дом.');s.fail('no-speech');});
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await page.clock.fastForward(60000);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+  await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+  await page.evaluate(()=>(window as any).speech.emit('Там был дом.'));
+  await page.getByRole('button',{name:'Остановить и вставить'}).click();
+  await expect(page.locator('#dream')).toHaveValue('Там был дом. Там был дом.');
+});
+
+for(const action of ['stop','cancel'])test(`speech: ${action} from browser pause never restarts`,async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.locator('#dream').fill('Черновик.');
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit('Синий попугай у окна.');s.onend();});
+  await page.getByRole('button',{name:action==='stop'?'Остановить и вставить':'Отменить запись'}).click();
+  await page.clock.fastForward(310000);
+  await expect(page.locator('#dream')).toHaveValue(action==='stop'?'Черновик.\nСиний попугай у окна.':'Черновик.');
+  await expect(page.locator('.voice-preview')).toHaveCount(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+});
+
+test("speech: a refused manual resume preserves text and does not loop permission requests",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.locator('#dream').fill('Черновик.');
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{
+    const win=window as any;win.speech.emit('У реки стоял дом.');win.speech.onend();
+    win.SpeechRecognition.prototype.start=()=>{throw new DOMException('denied','NotAllowedError');};
+  });
+  await page.clock.fastForward(2000);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Доступ к микрофону запрещён');
+  await expect(page.getByLabel('Текст, полученный до остановки')).toHaveValue('У реки стоял дом.');
+  await expect(page.locator('#dream')).toHaveValue('Черновик.');
+  await page.clock.fastForward(310000);
+  expect(await page.evaluate(()=>(window as any).speechInstances.length)).toBe(2);
+});
+
+test("speech: a quiet minute does not stop a still-open microphone or create a new recognizer",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>(window as any).speech.emit('Я плыл на лодке.'));
+  await page.clock.fastForward(90000);
+  await expect(page.locator('.voice-status')).toContainText('Слушаем');
+  await expect(page.getByRole('button',{name:'Остановить и вставить'})).toBeEnabled();
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+  await page.getByRole('button',{name:'Остановить и вставить'}).click();
+  await expect(page.locator('#dream')).toHaveValue('Я плыл на лодке.');
+});
+
+for(const resume of [false,true])test(`speech: manual pauses never extend five-minute session (resume=${resume})`,async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>(window as any).speech.emit('Первая часть сна.'));
+  await page.clock.fastForward(149000);
+  await page.evaluate(()=>(window as any).speech.onend());
+  if(resume){
+    await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+    await page.evaluate(()=>(window as any).speech.emit('Вторая часть сна.'));
+  }
+  await page.clock.fastForward(151001);
+  await expect(page.locator('#dream')).toHaveValue(resume?'Первая часть сна. Вторая часть сна.':'Первая часть сна.');
+  await expect(page.locator('.voice-status')).toContainText('Запись достигла 5 минут');
+  await page.clock.fastForward(60000);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe(resume?'2':'1');
+});
+
+test("speech: leaving a paused session never starts another microphone",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit('Перед переходом.');s.onend();});
+  await page.getByRole('link',{name:'Разбор через ChatGPT',exact:true}).click();
+  await page.clock.fastForward(310000);
+  await expect(page.locator('#bridge-dream')).toBeVisible();
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+});
+
+test("speech: manual stop in a silent resumed round keeps earlier final text",async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.locator('#dream').fill('Черновик.');
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit('У реки был дом.');s.onend();});
+  await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.stop=()=>{s.onerror?.({error:'no-speech'});s.onend?.();};});
+  await page.getByRole('button',{name:'Остановить и вставить'}).click();
+  await expect(page.locator('#dream')).toHaveValue('Черновик.\nУ реки был дом.');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('2');
+});
+
+for(const ending of ['end','no-speech'])test(`speech: manual ${ending} keeps an unfinished tail after resume`,async({page})=>{
+  await installSpeechDouble(page);await page.goto('/');await page.clock.install();
+  await page.locator('#dream').fill('Черновик.');
+  await page.getByRole('button',{name:'Наговорить сон'}).click();
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit('У реки был дом.');s.onend();});
+  await page.getByRole('button',{name:'Продолжить диктовку'}).click();
+  await page.evaluate(ending=>{
+    const s=(window as any).speech;s.emit('За домом ещё',false);
+    if(ending==='no-speech')s.stop=()=>{s.onerror?.({error:'no-speech'});s.onend?.();};
+  },ending);
+  await page.getByRole('button',{name:'Остановить и вставить'}).click();
+  await expect(page.locator('#dream')).toHaveValue('Черновик.');
+  await expect(page.getByLabel('Текст, полученный до остановки')).toHaveValue('У реки был дом. За домом ещё');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Последняя фраза не завершена');
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('2');
+});
+
+for(const width of [320,360,390,430])for(const en of [false,true])test(`bridge paused dictation has clear phone controls (${width}px ${en?'EN':'RU'})`,async({page})=>{
+  await page.setViewportSize({width,height:844});await installSpeechDouble(page);
+  await page.addInitScript(lang=>localStorage.setItem('sonnic.bridge.uiLocale',lang),en?'en':'ru');
+  await page.route('**/api/v1/bridge/config',route=>route.fulfill({json:{cases:[],processing_provider:'xai',processing_transport:'xai_api',processor_connected:true,automatic_dispatch:true,chatgpt_connected:true,synthetic_only:true,personal_input_enabled:false,worker_state:'ready'}}));
+  await page.goto('/bridge');await page.clock.install();
+  const dream=page.locator('#bridge-dream');await dream.fill(en?'My original dream.':'Мой исходный сон.');
+  await page.getByRole('button',{name:en?'Speak your dream':'Наговорить сон'}).click();
+  await page.evaluate(text=>{const s=(window as any).speech;s.emit(text);s.onend();},en?'A blue bird.':'Синяя птица.');
+  const resume=page.getByRole('button',{name:en?'Resume dictation':'Продолжить диктовку'});
+  await resume.scrollIntoViewIfNeeded();await expect(resume).toBeInViewport();
+  await expect(page.locator('.voice-status')).toContainText(en?'Dictation paused':'Диктовка на паузе');
+  await expect(page.locator('.voice-input .recording')).toHaveCount(0);
+  expect((await resume.boundingBox())!.height).toBeGreaterThanOrEqual(52);
+  await expect(dream).not.toBeEditable();
+  await expect(page.locator('#bridge-submit-help')).toContainText(en?'dictation':'диктовку');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:`test-results/voice-paused-${en?'en':'ru'}-${width}-${test.info().project.name}.png`,fullPage:true});
+  await page.clock.fastForward(60000);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('1');
+  await page.getByRole('button',{name:en?'Stop and insert':'Остановить и вставить'}).click();
+  await expect(dream).toBeEditable();
+  await expect(dream).toHaveValue(en?'My original dream.\nA blue bird.':'Мой исходный сон.\nСиняя птица.');
+  await page.getByRole('checkbox').check();
+  await expect(page.getByRole('button',{name:en?'Send dream for reflection':'Передать сон на разбор'})).toBeEnabled();
 });

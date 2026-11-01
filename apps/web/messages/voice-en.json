@@ -3,10 +3,10 @@
   "stop": "Stop and insert",
   "cancel": "Cancel recording",
   "language": "Recognition language",
-  "notice": "Pressing the microphone asks for browser permission and may send audio to your browser's speech service. Sonnic does not store audio. You can edit the text before submitting.",
+  "notice": "Press the microphone, speak, then “Stop and insert”. Up to 5 minutes. Your browser may send audio to its recognition service; Sonnic does not store audio.",
   "unsupported": "Speech recognition is unavailable in this browser. Type your dream or try a browser that supports the Web Speech API.",
   "starting": "Connecting speech recognition… Your browser may request microphone access.",
-  "listening": "Listening… Tell your dream. Text appears after a pause or when you stop recording.",
+  "listening": "Listening… Tell us about your dream. When you finish, press “Stop and insert”.",
   "stopping": "Finishing recognition…",
   "preview": "Recognized speech",
   "done": "Recognized text was added. Review and edit it before submitting.",
@@ -22,7 +22,8 @@
     "timeout": "The browser did not finish recognition. Try again.",
     "too-long": "The recognized text exceeds 10,000 characters. Your original text is unchanged; try a shorter recording.",
     "unknown": "Could not start recognition. You can type your dream instead.",
-    "ended-early": "The browser ended recognition before returning text. It gave no reason; this does not mean you were silent. Your draft is preserved."
+    "ended-early": "The browser ended recognition before returning text. It gave no reason; this does not mean you were silent. Your draft is preserved.",
+    "unfinished-speech": "The last phrase was not finalized. All received text is preserved below; review it before adding it."
   },
   "recovery": "Text received before recognition stopped",
   "recoveryHint": "This may be an unfinished phrase. Edit it before inserting; the combined limit is 10,000 characters.",
@@ -31,5 +32,8 @@
   "fallback": "If recording stops immediately inside an app, try this same address in regular Chrome. A microphone button does not guarantee service availability. Copy your draft before switching.",
   "windowsFallback": "On Windows, select the dream field and press Win + H for system voice typing. It needs microphone access and internet; Microsoft processes the audio.",
   "windowsHelp": "Microsoft instructions",
-  "diagnostic": "Stop details"
+  "diagnostic": "Stop details",
+  "limitDone": "The 5-minute recording limit was reached and the text was added. Review it; you can record more if you wish.",
+  "resume": "Resume dictation",
+  "paused": "Dictation paused: your browser turned off the microphone. Your text is kept. Press “Resume dictation” or “Stop and insert”."
 }

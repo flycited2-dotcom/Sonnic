@@ -10,13 +10,17 @@ type Recognition = {
   lang: string; continuous: boolean; interimResults: boolean;
   onstart: (() => void) | null;
   onaudiostart: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
   onend: (() => void) | null;
   onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   start(): void; stop(): void; abort(): void;
 };
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-type State = "idle" | "starting" | "listening" | "stopping";
+type State = "idle" | "starting" | "listening" | "paused" | "stopping";
+type Completion = "done" | "limitDone";
+const SESSION_LIMIT_MS = 5 * 60 * 1000;
 
 export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }: {
   locale: Locale; uiLocale?: Locale; text: string; disabled: boolean;
@@ -27,35 +31,43 @@ export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }:
   const [language, setLanguage] = useState("ru-RU");
   const [state, setState] = useState<State>("idle");
   const [preview, setPreview] = useState("");
-  const [status, setStatus] = useState<"done" | "cancelled" | null>(null);
+  const [status, setStatus] = useState<Completion | "cancelled" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recovery, setRecovery] = useState("");
   const [recoveryLanguage, setRecoveryLanguage] = useState("ru-RU");
   const [diagnostic, setDiagnostic] = useState("");
   const recognition = useRef<Recognition | null>(null);
   const requestStop = useRef<(() => void) | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestResume = useRef<(() => void) | null>(null);
+  const session = useRef<object | null>(null);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const active = state !== "idle";
 
-  function clearTimer() { if (timer.current) clearTimeout(timer.current); timer.current = null; }
-  function detach(rec: Recognition) { rec.onstart = null; rec.onaudiostart = null; rec.onend = null; rec.onresult = null; rec.onerror = null; }
+  function clearTimers() { for (const id of timers.current) clearTimeout(id); timers.current.clear(); }
+  function clearTimer(id: ReturnType<typeof setTimeout> | null) { if (id) { clearTimeout(id); timers.current.delete(id); } }
+  function later(callback: () => void, delay: number) {
+    const id=setTimeout(()=>{timers.current.delete(id);callback();},delay);
+    timers.current.add(id);return id;
+  }
+  function detach(rec: Recognition) { rec.onstart = null; rec.onaudiostart = null; rec.onspeechstart = null; rec.onspeechend = null; rec.onend = null; rec.onresult = null; rec.onerror = null; }
   function abort(rec: Recognition) { try { rec.abort(); } catch {} }
 
   useEffect(() => {
     const win = window as SpeechWindow;
     setSupported(Boolean(window.isSecureContext && (win.SpeechRecognition || win.webkitSpeechRecognition)));
     return () => {
-      clearTimer();
+      clearTimers();
       if (recognition.current) { detach(recognition.current); abort(recognition.current); }
-      recognition.current = null; requestStop.current = null;
+      recognition.current = null; requestStop.current = null; requestResume.current = null; session.current = null;
     };
   }, []);
 
   function cancel() {
-    clearTimer();
+    clearTimers();
+    session.current = null;
     const rec = recognition.current;
     if (rec) { detach(rec); abort(rec); }
-    requestStop.current = null;
+    requestStop.current = null; requestResume.current = null;
     recognition.current = null; setState("idle"); onBusy(false);
     setPreview(""); setRecovery(""); setError(null); setStatus("cancelled"); setDiagnostic("");
   }
@@ -63,75 +75,115 @@ export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }:
   function start() {
     const win = window as SpeechWindow;
     const Constructor = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Constructor || recognition.current || disabled || recovery) return;
+    if (!Constructor || session.current || disabled || recovery) return;
     setError(null); setStatus(null); setPreview(""); setDiagnostic("");
+    const Recognizer=Constructor;
+    const token={};session.current=token;
+    const base=text;
+    const beganAt=Date.now();
+    let completedText="",roundFinal="",roundHeard="";
+    let started=false,audioStarted=false,roundAudioStarted=false;
+    let stopRequested=false,completion:Completion="done",rounds=0;
+    let startupTimer:ReturnType<typeof setTimeout>|null=null;
+    const current=()=>session.current===token;
+    const join=(...parts:string[])=>parts.map(part=>part.trim()).filter(Boolean).join(" ");
+    const finalText=()=>join(completedText,roundFinal);
+    const heardText=()=>join(completedText,roundHeard);
     function exceptionCode(err: unknown) {
       return err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError") ? "not-allowed" : "unknown";
     }
-    let rec: Recognition;
-    try { rec = new Constructor(); } catch (err) { setError(exceptionCode(err)); return; }
-    recognition.current = rec;
-    const base = text;
-    let finalText = "";
-    let heardText = "";
-    let started = false;
-    let audioStarted = false;
-    let stopRequested = false;
-    const beganAt = Date.now();
-    function finish(code?: string) {
-      if (recognition.current !== rec) return;
-      clearTimer(); detach(rec); recognition.current = null; requestStop.current = null;
-      setState("idle"); onBusy(false); setPreview("");
-      const merged = [base.trim(), finalText.trim()].filter(Boolean).join("\n");
-      if (!code && !finalText.trim()) code = stopRequested ? "no-speech" : "ended-early";
-      if (!code && merged.length > 10000) code = "too-long";
-      if (code) {
-        const knownCode = Object.hasOwn(t.errors, code) ? code : "unknown";
-        setError(knownCode); setRecovery(heardText); setRecoveryLanguage(language);
-        // Local diagnostics contain no transcript, device identifier or audio.
-        setDiagnostic(`${knownCode}; start=${started}; audio=${audioStarted}; stop=${stopRequested}; ${Date.now() - beganAt}ms`);
+    function finish(code?:string) {
+      if(!current())return;
+      const heard=heardText(),final=finalText();
+      const rec=recognition.current;
+      clearTimers();session.current=null;recognition.current=null;requestStop.current=null;requestResume.current=null;
+      if(rec){detach(rec);abort(rec);}
+      setState("idle");onBusy(false);setPreview("");
+      const merged=[base.trim(),final].filter(Boolean).join("\n");
+      // A manual stop may arrive before the provider finalizes its last phrase.
+      // Preserve every heard word for explicit review instead of dropping that tail.
+      if(!code&&heard!==final)code=final?"unfinished-speech":"no-speech";
+      if(!code&&!final)code=stopRequested?"no-speech":"ended-early";
+      if(!code&&merged.length>10000)code="too-long";
+      if(code){
+        const knownCode=Object.hasOwn(t.errors,code)?code:"unknown";
+        setError(knownCode);setRecovery(heard);setRecoveryLanguage(language);
+        setDiagnostic(`${knownCode}; start=${started}; audio=${audioStarted}; stop=${stopRequested}; rounds=${rounds}; ${Date.now()-beganAt}ms`);
         return;
       }
-      onText(merged, language); setStatus("done");
+      onText(merged,language);setStatus(completion);
     }
-    function fail(code: string) {
-      if (recognition.current !== rec) return;
-      finish(code); abort(rec);
+    function requestEnd(reason:Completion="done") {
+      if(!current()||stopRequested)return;
+      stopRequested=true;completion=reason;
+      clearTimer(startupTimer);
+      const rec=recognition.current;
+      // A browser-ended round has no active audio to flush; earlier phrases remain final.
+      if(!rec||!roundAudioStarted){finish();return;}
+      setState("stopping");
+      later(()=>finish("timeout"),10000);
+      try{rec.stop();}catch(err){finish(exceptionCode(err));}
     }
-    rec.onstart = () => {
-      if (recognition.current !== rec) return;
-      started = true;
-    };
-    rec.onaudiostart = () => {
-      if (recognition.current !== rec || stopRequested) return;
-      audioStarted = true;
-      clearTimer(); setState("listening");
-      // Bound the capture session; no file or audio blob is created by Sonnic.
-      timer.current = setTimeout(() => requestStop.current?.(), 120000);
-    };
-    rec.onresult = (event) => {
-      if (recognition.current !== rec) return;
-      const results = Array.from(event.results);
-      finalText = results.filter(r => r.isFinal).map(r => r[0].transcript).join(" ");
-      heardText = results.map(r => r[0].transcript).join(" ").trim();
-      setPreview(heardText);
-    };
-    rec.onerror = (event) => fail(event.error);
-    rec.onend = () => finish();
-    requestStop.current = () => {
-      if (recognition.current !== rec || stopRequested) return;
-      stopRequested = true;
-      clearTimer(); setState("stopping");
-      timer.current = setTimeout(() => fail("timeout"), 10000);
-      try { rec.stop(); } catch (err) { fail(exceptionCode(err)); }
-    };
-    setState("starting"); onBusy(true);
-    timer.current = setTimeout(() => fail("timeout"), 20000);
-    // Some mobile providers expose growing partial hypotheses as final slots.
-    // Request final phrases only instead of deleting repeated words afterwards:
-    // repetitions in the user's actual speech must remain intact.
-    try { rec.lang = language; rec.continuous = true; rec.interimResults = false; rec.start(); }
-    catch (err) { fail(exceptionCode(err)); }
+    function beginRound() {
+      if(!current()||stopRequested||recognition.current)return;
+      requestResume.current=null;
+      setState("starting");
+      let rec:Recognition;
+      try{rec=new Recognizer();}catch(err){finish(exceptionCode(err));return;}
+      recognition.current=rec;roundAudioStarted=false;roundFinal="";roundHeard="";rounds++;
+      const isRound=()=>current()&&recognition.current===rec;
+      function ended() {
+        if(!isRound())return;
+        clearTimer(startupTimer);
+        if(stopRequested){finish();return;}
+        if(!roundAudioStarted){finish("ended-early");return;}
+        // Unconfirmed hypotheses remain available for explicit recovery, never
+        // silently promoted to final text or discarded by a reconnect.
+        if(roundHeard.trim()!==roundFinal.trim()){finish("unfinished-speech");return;}
+        completedText=finalText();roundFinal="";roundHeard="";
+        detach(rec);recognition.current=null;
+        // Mobile recognition services can end even with continuous=true.
+        // Never reopen the microphone on a timer: each restart sounds on some
+        // phones. Only an explicit Resume click may start the next round.
+        requestResume.current=beginRound;
+        setState("paused");
+      }
+      rec.onstart=()=>{if(isRound())started=true;};
+      rec.onaudiostart=()=>{
+        if(!isRound()||stopRequested)return;
+        audioStarted=true;roundAudioStarted=true;clearTimer(startupTimer);
+        setState("listening");
+      };
+      rec.onresult=event=>{
+        if(!isRound())return;
+        const results=Array.from(event.results);
+        roundFinal=results.filter(result=>result.isFinal).map(result=>result[0].transcript).join(" ");
+        roundHeard=results.map(result=>result[0].transcript).join(" ").trim();
+        setPreview(heardText());
+        if([base.trim(),heardText()].filter(Boolean).join("\n").length>10000)finish("too-long");
+      };
+      rec.onerror=event=>{
+        if(!isRound())return;
+        // No-speech pauses the session without an automatic microphone restart.
+        // Permission, network and other failures preserve text for explicit recovery.
+        if(event.error==="no-speech"&&stopRequested&&finalText()){
+          // finish() still diverts to recovery if this round has an unfinished tail.
+          finish();return;
+        }
+        if(event.error==="no-speech"&&roundAudioStarted&&!stopRequested){ended();abort(rec);return;}
+        finish(event.error);
+      };
+      rec.onend=ended;
+      startupTimer=later(()=>{if(isRound())finish("timeout");},20000);
+      // Final phrases avoid mobile providers that return growing hypotheses
+      // as separate final slots; do not remove intentional repeated words.
+      try{rec.lang=language;rec.continuous=true;rec.interimResults=false;rec.start();}
+      catch(err){finish(exceptionCode(err));}
+    }
+    requestStop.current=()=>requestEnd();
+    onBusy(true);
+    later(()=>requestEnd("limitDone"),SESSION_LIMIT_MS);
+    beginRound();
   }
 
   function stop() {
@@ -145,9 +197,9 @@ export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }:
     setRecovery(""); setError(null); setDiagnostic(""); setStatus("done");
   }
 
-  return <div className="voice-input">
+  return <div className="voice-input" data-voice-state={state}>
     <div className="voice-controls">
-      {!active ? <button type="button" className="mic-button" disabled={disabled || !supported || Boolean(recovery)} onClick={start} aria-describedby="voice-notice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>{t.start}</button> : <><button type="button" className="mic-button recording" onClick={stop} disabled={state !== "listening"}>{t.stop}</button><button type="button" className="text-button" onClick={cancel}>{t.cancel}</button></>}
+      {!active ? <button type="button" className="mic-button" disabled={disabled || !supported || Boolean(recovery)} onClick={start} aria-describedby="voice-notice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>{t.start}</button> : <>{state === "paused" && <button type="button" className="mic-button" onClick={() => requestResume.current?.()}>{t.resume}</button>}<button type="button" className={state === "paused" ? "mic-button" : "mic-button recording"} onClick={stop} disabled={state === "starting" || state === "stopping"}>{t.stop}</button><button type="button" className="text-button" onClick={cancel}>{t.cancel}</button></>}
       <label className="voice-language">{t.language}<select aria-label={t.language} value={language} disabled={active || disabled} onChange={e => setLanguage(e.target.value)}><option value="ru-RU">Русский</option><option value="en-US">English</option><option value="ja-JP">日本語</option><option value="zh-CN">中文</option><option value="es-ES">Español</option><option value="fr-FR">Français</option><option value="de-DE">Deutsch</option><option value="ar-SA">العربية</option></select></label>
     </div>
     <p id="voice-notice" className="field-help">{supported === false ? t.unsupported : t.notice}</p>
