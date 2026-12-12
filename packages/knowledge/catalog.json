@@ -1,0 +1,75 @@
+{
+  "version": "world-dream-sources-v1",
+  "checked_at": "2026-11-02",
+  "scope": "Initial acquisition register; coverage gaps are explicit. No claims of a global authoritative dictionary.",
+  "sources": [
+    {
+      "id": "K001",
+      "title": "Ten Thousand Dreams Interpreted; Or, What's in a Dream",
+      "authors": "Gustavus Hindman Miller",
+      "edition": "Project Gutenberg #926, updated 2015-04-02; digitization describes several differently titled editions",
+      "language": "en",
+      "tradition": "miller_american_dream_dictionary",
+      "kind": "historical_dream_dictionary",
+      "url": "https://www.gutenberg.org/ebooks/926",
+      "download_url": "https://www.gutenberg.org/cache/epub/926/pg926.txt",
+      "rights": "Project Gutenberg licence retained in raw edition; public-domain availability in USA; global territorial review incomplete",
+      "status": "downloaded",
+      "runtime_use": false,
+      "limits": "Historical divinatory claims are not empirical evidence, predictions or universal personal meanings. Edition collation and editorial motif mapping remain."
+    },
+    {
+      "id": "K002",
+      "title": "Dream Psychology: Psychoanalysis for Beginners",
+      "authors": "Sigmund Freud; English translation M. D. Eder; introduction André Tridon",
+      "edition": "New York, James A. McCann, 1920; Gutenberg #15489, updated 2020-12-14",
+      "language": "en",
+      "tradition": "historical_freudian_psychoanalysis",
+      "kind": "historical_theory",
+      "url": "https://www.gutenberg.org/ebooks/15489",
+      "download_url": "https://www.gutenberg.org/cache/epub/15489/pg15489.txt",
+      "rights": "Project Gutenberg licence retained in raw edition; public-domain availability in USA; global territorial review incomplete",
+      "status": "downloaded",
+      "runtime_use": false,
+      "limits": "Historical theory, not current consensus or validated personal diagnosis. Interpretation of individual symbols requires context and editorial review."
+    },
+    {
+      "id": "K003",
+      "title": "周公解夢",
+      "authors": "Traditional attribution; authorship and dating not verified",
+      "edition": "Chinese Wikisource online transcription; exact revision still to pin",
+      "language": "zh-Hant",
+      "tradition": "chinese_zhougong_dream_text",
+      "kind": "historical_dream_dictionary",
+      "url": "https://zh.wikisource.org/wiki/周公解夢",
+      "rights": "Version-specific licence and attribution pending",
+      "status": "download_blocked_http_403",
+      "runtime_use": false,
+      "limits": "Found and read through search; full text not downloaded or indexed. Do not assign this tradition based on a visitor's language."
+    },
+    {
+      "id": "K004",
+      "title": "Babylonian Talmud, Berakhot 55b–57b",
+      "authors": "Rabbinic tradition; edition and translator to select",
+      "language": "he-Aramaic",
+      "tradition": "rabbinic_jewish",
+      "kind": "religious_primary",
+      "url": "https://www.sefaria.org/Berakhot.55b-56a",
+      "rights": "Must select a specific original-language edition and inspect translation licence separately",
+      "status": "located_not_acquired",
+      "runtime_use": false,
+      "limits": "A selected passage and debates are not the position of all Jewish communities or a predictor for an individual."
+    }
+  ],
+  "acquisition_backlog": [
+    {"tradition":"greco_roman","target":"Artemidorus, Oneirocritica; select an attributable edition and translation"},
+    {"tradition":"arabic_islamic","target":"Primary Arabic manuscripts and critical editions; verify attribution rather than labelling generic compilations Ibn Sirin"},
+    {"tradition":"south_asian","target":"Specific Sanskrit, Pali and vernacular texts with qualified language review"},
+    {"tradition":"japanese_korean","target":"Specific dated primary editions; do not merge distinct traditions into Chinese material"},
+    {"tradition":"european_folklore","target":"Dated source collections in original languages, translators and region-specific provenance"},
+    {"tradition":"latin_america","target":"Named communities, editions and local scholarship in Spanish, Portuguese and indigenous languages"},
+    {"tradition":"north_american_indigenous","target":"Community-authorized published sources and context; no invented pan-Indigenous dictionary"},
+    {"tradition":"african","target":"Named languages and communities with primary provenance; no continent-wide default meanings"},
+    {"tradition":"oceania","target":"Community-authorized published sources with attribution and contextual review"}
+  ]
+}

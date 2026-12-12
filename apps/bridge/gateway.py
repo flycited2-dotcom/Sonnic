@@ -30,6 +30,8 @@ def route_for(path: str, method: str):
     if method == 'POST' and path in {
         '/api/v1/bridge/worker/heartbeat', '/api/v1/bridge/worker/claim',
         '/api/v1/bridge/worker/renew', '/api/v1/bridge/worker/fail', '/api/v1/bridge/worker/submit',
+        '/api/v1/bridge/worker/billing/reserve', '/api/v1/bridge/worker/billing/sent',
+        '/api/v1/bridge/worker/billing/finish',
     }:
         return 'api'
     if path in {'/bridge', '/bridge/connect', '/icon.svg'} and method in READ:
@@ -107,7 +109,7 @@ def create_gateway(origin: str | None = None, transport=None):
             response.headers.append('set-cookie', cookie)
         response.headers.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
                                  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
-                                 'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'"})
+                                 'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://mc.yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc.yandex.ru; font-src 'self'; connect-src 'self' https://mc.yandex.ru"})
         return response
 
     return app

@@ -6,18 +6,22 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.cache' / 'deploy' / 'sonnic-source.tar.gz'
 EXCLUDE = {'node_modules', '.next', '__pycache__', '.git', '.venv', 'data', '.cache'}
+KNOWLEDGE_FILES = ('PROJECT_INSTRUCTIONS.md', 'STYLE_GUIDE.md',
+                   'CULTURAL_GAPS.md', 'RESEARCH_NOTES.md')
 
 
 def build():
     files = []
-    for folder in ('apps/api', 'apps/bridge', 'apps/web', 'packages/prompt_registry', 'deploy'):
+    for folder in ('apps/api', 'apps/bridge', 'apps/web', 'packages/prompt_registry', 'packages/knowledge', 'deploy'):
         for path in (ROOT / folder).rglob('*'):
             relative = path.relative_to(ROOT)
             if (path.is_file() and not any(p in EXCLUDE for p in relative.parts)
                     and not path.name.startswith('.env') and path.suffix not in {'.pyc', '.tsbuildinfo'}):
                 files.append(path)
-    for filename in ('package.json', 'package-lock.json', 'tests/quality/dreams.json'):
+    for filename in ('package.json', 'package-lock.json', 'tests/quality/dreams.json',
+                     'scripts/backup-server.sh', 'scripts/backup_sonnic.py'):
         files.append(ROOT / filename)
+    files.extend(ROOT / 'chatgpt-project' / filename for filename in KNOWLEDGE_FILES)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(OUT, 'w:gz') as archive:
         for path in sorted(files):

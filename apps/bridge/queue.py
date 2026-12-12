@@ -38,9 +38,12 @@ def digest(value):
 
 
 class Queue:
-    def __init__(self, path: Path, clock=time.time, job_ttl=3600):
+    def __init__(self, path: Path, clock=time.time, job_ttl=3600, processing_transport='chatgpt_browser'):
+        if processing_transport not in {'chatgpt_browser', 'xai_api', 'openai_api'}:
+            raise ValueError('invalid_processing_transport')
         self.path, self.clock = path, clock
         self.job_ttl = job_ttl
+        self.processing_transport = processing_transport
         path.parent.mkdir(parents=True, exist_ok=True)
         self.cases = {c["id"]: c for c in json.loads((ROOT / "tests/quality/dreams.json").read_text(encoding="utf-8"))}
         with self.db() as db:
@@ -57,6 +60,9 @@ class Queue:
                 db.execute("ALTER TABLE jobs ADD COLUMN data_class TEXT NOT NULL DEFAULT 'synthetic'")
             if "dispatch" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN dispatch TEXT NOT NULL DEFAULT 'manual'")
+            if "processing_transport" not in columns:
+                # Existing consent and queued work belonged to the browser provider.
+                db.execute("ALTER TABLE jobs ADD COLUMN processing_transport TEXT NOT NULL DEFAULT 'chatgpt_browser'")
             db.execute("""CREATE TABLE IF NOT EXISTS workers (
                 id TEXT PRIMARY KEY, seen REAL NOT NULL, state TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS dispatch_claims (
@@ -117,6 +123,8 @@ class Queue:
             self.expire(db)
             old = db.execute("SELECT * FROM jobs WHERE owner=? AND request_key=?", (actor.owner, str(request_key))).fetchone()
             if old:
+                if old['processing_transport'] != self.processing_transport:
+                    raise BridgeError('provider_changed')
                 if old["input_hash"] != digest(raw):
                     raise BridgeError("idempotency_conflict")
                 return old["id"]
@@ -124,9 +132,9 @@ class Queue:
             if count >= 20:
                 raise BridgeError("queue_full")
             job_id = str(uuid4())
-            db.execute("INSERT INTO jobs(id,owner,request_key,case_id,input,input_hash,data_class,state,created,deadline) VALUES(?,?,?,?,?,?,?,'queued',?,?)",
+            db.execute("INSERT INTO jobs(id,owner,request_key,case_id,input,input_hash,data_class,processing_transport,state,created,deadline) VALUES(?,?,?,?,?,?,?,?,'queued',?,?)",
                        (job_id, actor.owner, str(request_key), case_id, raw, digest(raw), data_class,
-                        self.clock(), self.clock()+self.job_ttl))
+                        self.processing_transport, self.clock(), self.clock()+self.job_ttl))
             return job_id
 
     def claim(self, actor: Principal, job_id: UUID, claim_key: UUID) -> JobInput:
@@ -134,6 +142,9 @@ class Queue:
         with self.db() as db:
             self.expire(db)
             row = self.owned(db, actor, job_id)
+            if (self.processing_transport != 'chatgpt_browser'
+                    or row['processing_transport'] != self.processing_transport):
+                raise BridgeError('provider_changed')
             repeated = row["state"] == "leased" and row["claim_key"] == str(claim_key) and row["worker"] == actor.subject
             if not repeated:
                 if row["state"] != "queued":
@@ -158,6 +169,8 @@ class Queue:
         with self.db() as db:
             self.expire(db)
             row = self.owned(db, actor, result.job_id)
+            if row['processing_transport'] != self.processing_transport:
+                raise BridgeError('provider_changed')
             if (row["worker"] != actor.subject or row["lease_id"] != str(result.lease_id)
                     or row["attempt"] != result.attempt or row["input_hash"] != result.input_sha256):
                 raise BridgeError("stale_or_mismatched_result")
@@ -194,6 +207,8 @@ class Queue:
         with self.db() as db:
             self.expire(db)
             row = self.owned(db, actor, job_id)
+            if row['processing_transport'] != self.processing_transport:
+                raise BridgeError('provider_changed')
             if row["state"] not in {"expired", "failed"} or row["attempt"] >= 3:
                 raise BridgeError("retry_not_allowed")
             db.execute("UPDATE jobs SET state='queued',deadline=?,lease_id=NULL,claim_key=NULL,worker=NULL,output=NULL,output_hash=NULL,reviewer=NULL,error=NULL WHERE id=?",
@@ -217,6 +232,7 @@ class Queue:
                 "error": None, "data_class": row["data_class"], "case_id": row["case_id"],
                 "dream_text": None, "can_retry": False, "candidate": None,
                 "output_sha256": None, "result": None,
+                "processing_transport": row['processing_transport'],
                 "automatic_dispatch": row["dispatch"] == "automatic"}
 
     def status(self, actor: Principal, job_id: UUID) -> dict:
@@ -260,6 +276,7 @@ class Queue:
                     'candidate': public if row['state'] == 'awaiting_review' else None,
                     'output_sha256': row['output_hash'] if row['state'] == 'awaiting_review' else None,
                     'result': public if row['state'] == 'completed' else None,
+                    'processing_transport': row['processing_transport'],
                     'automatic_dispatch': row['dispatch'] == 'automatic'}
 
     def heartbeat(self, service: Principal, state: str):
@@ -269,9 +286,10 @@ class Queue:
             db.execute('INSERT INTO workers VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,state=excluded.state',
                        (service.subject, self.clock(), state))
 
-    def availability(self):
+    def availability(self, worker_subject=None):
         with self.db() as db:
-            row = db.execute('SELECT * FROM workers ORDER BY seen DESC LIMIT 1').fetchone()
+            row = db.execute('SELECT * FROM workers WHERE (? IS NULL OR id=?) ORDER BY seen DESC LIMIT 1',
+                             (worker_subject, worker_subject)).fetchone()
             return row['state'] if row and row['seen'] > self.clock() - 45 else 'offline'
 
     def claim_next(self, service: Principal, claim_key: UUID, allow_personal=False):
@@ -282,14 +300,17 @@ class Queue:
             receipt = db.execute('SELECT * FROM dispatch_claims WHERE key=?', (str(claim_key),)).fetchone()
             if receipt:
                 row = db.execute('SELECT * FROM jobs WHERE id=?', (receipt['job'],)).fetchone()
-                if (receipt['worker'] != service.subject or row['state'] != 'leased'
+                if row is not None and row['processing_transport'] != self.processing_transport:
+                    raise BridgeError('provider_changed')
+                if (row is None or receipt['worker'] != service.subject or row['state'] != 'leased'
                         or row['lease_id'] != receipt['lease'] or row['attempt'] != receipt['attempt']):
                     raise BridgeError('claim_no_longer_active')
             else:
                 if db.execute("SELECT 1 FROM jobs WHERE state='leased'").fetchone():
                     raise BridgeError('worker_busy')
                 row = db.execute("""SELECT * FROM jobs WHERE state='queued' AND attempt<3
-                    AND (data_class='synthetic' OR ?) ORDER BY created,id LIMIT 1""", (allow_personal,)).fetchone()
+                    AND processing_transport=? AND (data_class='synthetic' OR ?)
+                    ORDER BY created,id LIMIT 1""", (self.processing_transport, allow_personal)).fetchone()
                 if row is None:
                     return None
                 lease = str(uuid4())
@@ -308,6 +329,8 @@ class Queue:
         self.require(service, 'dispatch')
         self.expire(db)
         row = db.execute('SELECT * FROM jobs WHERE id=?', (str(job_id),)).fetchone()
+        if row is not None and row['processing_transport'] != self.processing_transport:
+            raise BridgeError('provider_changed')
         if (row is None or row['dispatch'] != 'automatic' or row['worker'] != service.subject
                 or row['lease_id'] != str(lease_id) or row['attempt'] != attempt):
             raise BridgeError('stale_or_mismatched_result')

@@ -5,7 +5,9 @@ COPY apps/api/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && useradd --uid 10001 --create-home sonnic
 COPY apps/api /app/apps/api
 COPY apps/bridge /app/apps/bridge
+COPY chatgpt-project/PROJECT_INSTRUCTIONS.md chatgpt-project/STYLE_GUIDE.md chatgpt-project/CULTURAL_GAPS.md chatgpt-project/RESEARCH_NOTES.md /app/chatgpt-project/
 COPY packages/prompt_registry /app/packages/prompt_registry
+COPY packages/knowledge /app/packages/knowledge
 COPY tests/quality/dreams.json /app/tests/quality/dreams.json
 RUN mkdir /data && chown sonnic:sonnic /data
 USER 10001:10001

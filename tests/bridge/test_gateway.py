@@ -71,3 +71,23 @@ def test_upstream_failure_is_sanitized():
         response = client.get('/bridge')
         assert response.status_code == 502
         assert 'private' not in response.text
+
+
+def test_remote_billing_routes_forward_only_exact_posts_with_worker_authorization():
+    seen = []
+    def upstream(request):
+        seen.append(request)
+        return httpx.Response(200, json={'ok': True})
+    authorization = 'Bearer synthetic-remote-worker-token'
+    with TestClient(create_gateway(transport=httpx.MockTransport(upstream))) as client:
+        for action in ('reserve', 'sent', 'finish'):
+            path = '/api/v1/bridge/worker/billing/' + action
+            assert client.post(path, headers={'Authorization': authorization}, json={'attempt': 1}).status_code == 200
+            assert seen[-1].url.port == 8000 and seen[-1].url.path == path
+            assert seen[-1].headers['authorization'] == authorization
+            forwarded = len(seen)
+            assert client.get(path).status_code == 404
+            assert client.put(path, json={}).status_code == 404
+            assert client.post(path + '/extra', json={}).status_code == 404
+            assert len(seen) == forwarded
+        assert client.post('/api/v1/bridge/worker/billing/delete', json={}).status_code == 404

@@ -1,6 +1,7 @@
 """Owner-scoped beta site routes and stateless JSON Streamable HTTP MCP subset."""
 import json
 from urllib.parse import parse_qsl, urlencode
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
@@ -19,6 +20,8 @@ class Enqueue(Model):
     case_id: str | None = Field(default=None, min_length=1, max_length=100)
     dream: DreamInput | None = None
     synthetic: StrictBool = False
+    expected_processing_provider: Literal['chatgpt', 'xai', 'openai'] | None = None
+    expected_processing_transport: Literal['chatgpt_browser', 'xai_api', 'openai_api'] | None = None
 
     @model_validator(mode='after')
     def exactly_one_input(self):
@@ -73,18 +76,26 @@ def register_bridge(app, guest):
     @router.get('/api/v1/bridge/config')
     def config():
         settings = app.state.dispatch_settings
-        state = queue().availability() if settings.enabled else 'offline'
+        state = queue().availability(settings.worker_subject) if settings.enabled else 'offline'
         return {'synthetic_only': settings.enabled and not settings.allow_personal,
                 'personal_input_enabled': not settings.enabled or settings.allow_personal,
                 'automatic_dispatch': settings.enabled, 'worker_state': state,
                 'chatgpt_connected': state in {'ready', 'busy'},
+                'processing_provider': settings.provider, 'processing_transport': settings.transport,
+                'processor_connected': state in {'ready', 'busy'},
                 'mcp_url': oauth().settings.resource, 'oauth_configured': bool(oauth().settings.redirect_uri),
                 'cases': [{'id': c['id'], 'dream_text': c['dream_text'], 'locale': c['locale']} for c in queue().cases.values()]}
 
     @router.post('/api/v1/bridge/jobs', status_code=201)
     def enqueue(body: Enqueue, sid=Depends(guest), idempotency_key: UUID = Header()):
         settings = app.state.dispatch_settings
-        if settings.enabled and queue().availability() not in {'ready', 'busy'}:
+        # An old page must not send its browser consent to a newly selected API.
+        if (settings.transport in {'xai_api', 'openai_api'} or body.expected_processing_provider is not None
+                or body.expected_processing_transport is not None):
+            if (body.expected_processing_provider != settings.provider
+                    or body.expected_processing_transport != settings.transport):
+                raise HTTPException(409, 'provider_changed')
+        if settings.enabled and queue().availability(settings.worker_subject) not in {'ready', 'busy'}:
             raise HTTPException(503, 'worker_unavailable')
         if body.dream is not None:
             if settings.enabled and not settings.allow_personal and not body.synthetic:
@@ -234,6 +245,8 @@ def register_bridge(app, guest):
                 return rpc_error(identifier, -32602, 'Invalid params')
             try:
                 if params.get('name') == 'claim_job':
+                    if app.state.dispatch_settings.transport != 'chatgpt_browser':
+                        raise BridgeError('provider_changed')
                     args = ClaimArgs.model_validate(params.get('arguments', {}))
                     payload = queue().claim(principal, args.job_id, args.claim_key).model_dump(mode='json')
                 elif params.get('name') == 'submit_result':

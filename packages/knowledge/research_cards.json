@@ -1,0 +1,113 @@
+{
+  "version": "research-cards-v1",
+  "cards": [
+    {
+      "id": "R01-f8b30e45bcf0a3ef",
+      "source_id": "R01",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Отчёты о сновидении связаны с изменениями активности задних корковых областей в REM и NREM.\nLimit: Корреляты отчётов после пробуждения, не чтение смысла сна и не диагностический тест. Численные оценки не перенесены без проверки полного протокола.\nUse: Не отождествлять все сны только с REM. Не обещать нейродиагностику по тексту.",
+      "sha256": "b5674695f80c828fcd83b2059a5a0aeda27de593c471c10956eaa6abe21502fa",
+      "title": "The neural correlates of dreaming",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5462120/"
+    },
+    {
+      "id": "R02-9285d29dc9a66c67",
+      "source_id": "R02",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Связь упоминания учебной задачи во сне с последующим улучшением выполнения задачи.\nLimit: Ассоциация не доказывает, что именно осознанный сюжет сна улучшает память. Малые подгруппы; нельзя обещать пользу любого разбора.\nUse: Предлагать вспомнить недавний опыт, не утверждать скрытую причину сна.",
+      "sha256": "a8ebe36378caf7dace4646fe25fab8f1ebe69803905ccf5d82863a24a7da943d",
+      "title": "Dreaming of a Learning Task is Associated with Enhanced Sleep-Dependent Memory Consolidation",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2869395/"
+    },
+    {
+      "id": "R03-4b6d4702ea399c02",
+      "source_id": "R03",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Ночная репликация связи сновидений о задаче с улучшением её выполнения.\nLimit: Та же исследовательская линия, небольшой объём; это не независимая проверка продукта Sonnic. Онлайн публикация 2018, выпуск журнала 2019.\nUse: Помечать гипотезу связи с памятью, не выдавать её за единственную функцию сновидений.",
+      "sha256": "b091d95a497459b26991f0a8a3fa5738edffd5c3c66817ac5a6c4f90b6fd5542",
+      "title": "Dreaming of a Learning Task is Associated with Enhanced Memory Consolidation: Replication in an Overnight Sleep Study",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6338510/"
+    },
+    {
+      "id": "R04-e93abbeb2e12c537",
+      "source_id": "R04",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: В отдельных эпизодах участники отвечали на вопросы во время REM посредством заранее заданных сигналов.\nLimit: Специальные условия осознанных сновидений; не способность любого человека, не телепатия. Точные проценты не включены без проверки знаменателя.\nUse: Разделять лабораторные измерения и воспоминание, введённое пользователем.",
+      "sha256": "0a7c915e96601ac37b1ae54e1f50240a1af36b6ae2019f0c566a574fbafd1d0a",
+      "title": "Real-time dialogue between experimenters and dreamers during REM sleep",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8162929/"
+    },
+    {
+      "id": "R05-813f9ca68154c97e",
+      "source_id": "R05",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Показатели спокойствия и тревожности связаны с эмоциональным содержанием отчётов; самооценки и внешние оценки различаются.\nLimit: Корреляционная небольшая неклиническая выборка. Не позволяет диагностировать тревожное расстройство по сну.\nUse: Отдельно спрашивать эмоцию пользователя, не подменять её догадкой алгоритма.",
+      "sha256": "71aadac41ae9c6ad6bf862046834cf78eef02d25ef5040755b93665bade018f7",
+      "title": "Peace of mind and anxiety in the waking state are related to the affective content of dreams",
+      "url": "https://www.nature.com/articles/s41598-018-30721-1"
+    },
+    {
+      "id": "R06-cce4233d8c930797",
+      "source_id": "R06",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Автоматическое извлечение персонажей, взаимодействий и эмоций позволяет сравнивать группы отчётов.\nLimit: Смещение архива, ошибки NLP, отдельные выводы на очень немногих людях. Число снов не равно числу независимых участников. Причинность не установлена.\nUse: Ориентир для извлечения сущностей и оценки качества; не доказательство значений символов.",
+      "sha256": "8f5e1cbd16219f661e1afa7e4bf7e1fbef85e6c3ce30bad1a85712cf202c0e12",
+      "title": "Our dreams, our selves: automatic analysis of dream reports",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7481704/"
+    },
+    {
+      "id": "R07-d91e9a5f0c9ed959",
+      "source_id": "R07",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Доступны серии описаний снов и поиск по ним; полезно изучать различия методов сбора.\nLimit: Добровольные отчёты, неодинаковая длина серий и ретроспективность. Не случайная мировая выборка; чувствительные тексты.\nUse: Каталог потенциальных исследовательских данных; до использования нужны права, этическая оценка, проверка отдельных серий.",
+      "sha256": "c46779472e8261eeed3045adc23c9b09e6e451afa26153ff4c5e0a68f1f77f4a",
+      "title": "DreamBank",
+      "url": "https://dreambank.net/grid.cgi"
+    },
+    {
+      "id": "R08-f71b6c5b5bf0ddc8",
+      "source_id": "R08",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Формализует кодирование наблюдаемых элементов; классификация предмета зависит от контекста.\nLimit: Нужно обучение кодировщиков и оценка согласия; категории и нормы не доказывают персональные скрытые значения.\nUse: Создать собственную схему наблюдаемых сущностей с цитатой-основанием; не называть текущий extractor сертифицированным H/VdC.",
+      "sha256": "80118c2348df6787f462fd1f8dfb077380735c5111e9c2a23213dfcc707c29c5",
+      "title": "Coding Rules for the Hall/Van de Castle System of Quantitative Dream Content Analysis / The Content Analysis of Dreams",
+      "url": "https://dreams.ucsc.edu/Coding/objects.html"
+    },
+    {
+      "id": "R09-1b4016c7140dc189",
+      "source_id": "R09",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Показывает воспроизводимый поиск и анализ содержания серий снов.\nLimit: Поиск слов требует контекста и проверки ложных совпадений; большие архивы не устраняют смещение отбора.\nUse: Проектировать воспроизводимые агрегаты и хранить версию метода.",
+      "sha256": "ee3715846c8354fb722a64bc110e9c4fe88eba53bf18222fba4580f14b443b69",
+      "title": "Studying dream content using the archive and search engine on DreamBank.net",
+      "url": "https://dreamresearch.adamschneider.net/Library/domhoff_2008c.html"
+    },
+    {
+      "id": "R10-fd6c7ea43e3d4b95",
+      "source_id": "R10",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Паттерны fMRI сопоставлялись с категориями зрительных образов при засыпании.\nLimit: Здесь проверена аннотация и библиография, не полный протокол. Это не восстановление фильма сна и не трактовка текста; статистика не перенесена.\nUse: Граница продуктовых обещаний: генерация иллюстрации будет художественной, не записью реального сна.",
+      "sha256": "51b1928ecfcf731c283ea57662494fe0277f584b4fee50aa9e7ccf29c1395ef3",
+      "title": "Neural decoding of visual imagery during sleep",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23558170/"
+    },
+    {
+      "id": "R11-af031aeafccea1d6",
+      "source_id": "R11",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: В выборках различались показатели общности, угрозы и эмоций в текстах.\nLimit: Перевод, условия сбора, клинический статус и исторический контекст групп различаются. Эмоционально-адаптивная функция — интерпретация авторов, не доказанная причинность.\nUse: Не переносить западные нормы на весь мир и не приписывать человеку свойства группы.",
+      "sha256": "0e04ecb22030ae96000730b9e516f05c4ed05d5d9113810da8e36bf7393aadfb",
+      "title": "Evidence for an emotional adaptive function of dreams: a cross-cultural study",
+      "url": "https://www.nature.com/articles/s41598-023-43319-z"
+    },
+    {
+      "id": "R12-89d65d21d72c9610",
+      "source_id": "R12",
+      "locator": "docs/research/sources.json: finding, limits, use",
+      "text": "Finding: Объединяет исследования феноменологии, мозга и ограничений изучения сновидений.\nLimit: Не систематический обзор и не актуальный исчерпывающий консенсус 2026 года. Не самостоятельная новая выборка.\nUse: Введение в методы и ограничения; отдельные утверждения проверять в первичных работах.",
+      "sha256": "f04e1b54b79103091123137515fa09eea15af1d49031e622b1715ae2fd5080a4",
+      "title": "Dreaming and the brain: from phenomenology to neurophysiology",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2814941/"
+    }
+  ]
+}

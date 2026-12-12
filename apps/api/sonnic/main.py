@@ -43,7 +43,9 @@ def create_app(db_path: str | None = None, provider: Provider | None = None, mod
         store.recover()
         app.state.store = store
         app.state.dispatch_settings = dispatch
-        app.state.bridge_queue = Queue(Path(str(store.path) + '.bridge.sqlite3'), job_ttl=600 if dispatch.enabled else 3600)
+        app.state.bridge_queue = Queue(Path(str(store.path) + '.bridge.sqlite3'),
+                                       job_ttl=600 if dispatch.enabled else 3600,
+                                       processing_transport=dispatch.transport)
         app.state.bridge_oauth = LabOAuth(app.state.bridge_queue, bridge)
         app.state.orchestrator = Orchestrator(store, selected_provider)
         yield
