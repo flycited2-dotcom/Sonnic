@@ -27,3 +27,4 @@ test-results/
 playwright-report/
 /output/launch/avatar/
 /output/launch/sonnic-host.png
+/deploy/journal/*.md
