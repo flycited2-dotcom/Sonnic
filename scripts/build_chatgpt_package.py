@@ -13,7 +13,7 @@ from apps.bridge.queue import digest, serialized
 
 
 def write_json(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def build():
@@ -48,7 +48,7 @@ def build():
                             checked_at=source['checked_at'], included_material='original_note_and_bibliography',
                             full_text_included=False, full_text_upload_allowed_by_this_manifest=False,
                             rights_of_original=source['rights'], location_in_upload=f'RESEARCH_NOTES.md#{source["id"]}'))
-    (pack / 'RESEARCH_NOTES.md').write_text('\n'.join(notes), encoding='utf-8')
+    (pack / 'RESEARCH_NOTES.md').write_text('\n'.join(notes), encoding='utf-8', newline='\n')
     case = next(c for c in cases if c['id'] == 'blue-parrot-ru')
     dream = DreamInput(dream_text=case['dream_text'], locale=case['locale'])
     packet = JobInput(job_id=UUID(int=101), lease_id=UUID(int=102), attempt=1,

@@ -3,3 +3,5 @@
 Dockerfile* text eol=lf
 *.cmd text eol=crlf
 *.docx binary
+# Keep the signed package byte-identical across checkouts.
+chatgpt-project/** text eol=lf

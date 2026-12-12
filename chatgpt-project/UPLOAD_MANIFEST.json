@@ -141,8 +141,8 @@
   "files": [
     {
       "path": "PROJECT_INSTRUCTIONS.md",
-      "sha256": "da145503b1113739b09445b470519d7cf1561e1a50d24d59f8546d13e290de14",
-      "bytes": 10575,
+      "sha256": "789c0ecedd899ae6d80af11234ae0a9d321e2ecfcaa51728a818d51b36dae8c7",
+      "bytes": 10545,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
@@ -162,57 +162,57 @@
     },
     {
       "path": "RESEARCH_NOTES.md",
-      "sha256": "4dbc5d3dafa771934743943feb914ca010187cbefeb922bcc9e5b4aa1374a4d8",
-      "bytes": 23346,
+      "sha256": "76c54b2ffbbb1863fc78be231f7f1e9e6776aecb806be66dddefe1c3af2dda01",
+      "bytes": 23151,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "SOURCE_CATALOG.json",
-      "sha256": "f10b8e0ad6408d84fcb33f52164f6a963c3a10527d53a4451ce19ecca7e034d4",
-      "bytes": 24487,
+      "sha256": "e470c933e040768eedc0d6003d5a0fe133d8987629e68491a4fee13d2b10d530",
+      "bytes": 24199,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "BRIDGE_CONTRACT.md",
-      "sha256": "9d8544ba9f6d4a625aa96b2b0673f33cd74b6647df9e7e47d8a8eacfb8b77821",
-      "bytes": 12097,
+      "sha256": "5d7c58fa7450d513779b9bc0f5b8b2f1e72cd4a87d8ecbb9761fe3233e55978b",
+      "bytes": 12028,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "schemas/input.schema.json",
-      "sha256": "a50904e937800cc6be923e7eec2e926c7fea43d4d3a0ce74492cee6313612c63",
-      "bytes": 3766,
+      "sha256": "a21de51635ed25dc216749b08f0acb21100cfd60cb52bfd9359d430d6d4ed398",
+      "bytes": 3600,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "schemas/output.schema.json",
-      "sha256": "12b3f39942caae12670fa66933b0f634f67caaf2f979d397fbb9a09f1a1e4389",
-      "bytes": 4155,
+      "sha256": "ec4046dd2ed8d6ba30d5edb1e6228103795c4ddf844c0b00650900670cfdcc1f",
+      "bytes": 3963,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "examples/quality-cases.json",
-      "sha256": "b8ec4ce19585057e098dc8501b3b971bc89ff791a255510caa8033887d1b0134",
-      "bytes": 2846,
+      "sha256": "166ee62b00c8e88d8985fe562808b1b8d3e352f732c6e4f7cf75c702b959b4c7",
+      "bytes": 2774,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "examples/blue-parrot.input.json",
-      "sha256": "9ad058dfc7cf0035f1ba0725f2fc0817ef74441d26792b96803183ea7d7a9499",
-      "bytes": 666,
+      "sha256": "4972a7d3bf49396723a072f4c97fb6c37fd512aeba3a0e61405ef04ac2c1343c",
+      "bytes": 645,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "examples/blue-parrot.output.json",
-      "sha256": "d20144e175a3cc8a7114db4d9874ed081fba1da904b4be1a1c03024336f411b3",
-      "bytes": 1675,
+      "sha256": "fa98afeeab523697c3534aae4e0862f2152d2d027cc5ffb853ff03010695de16",
+      "bytes": 1647,
       "upload_allowed": true,
       "contains_personal_dreams": false
     }
