@@ -1,0 +1,12 @@
+.dream-library{max-width:760px;margin:auto;padding:20px clamp(18px,5vw,44px) 68px;color:#31243f;font:18px/1.65 Arial,sans-serif}
+.dream-library nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dream-library a{color:#523574;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px}
+.dream-library .library-home{font:bold 32px Georgia,serif;text-decoration:none}
+.dream-library h1{font:clamp(35px,6vw,54px)/1.13 Georgia,serif;margin:36px 0 22px;text-wrap:balance}
+.dream-library h2{font:28px/1.2 Georgia,serif;margin:28px 0 8px}
+.dream-library p{margin:8px 0 20px}
+.dream-library blockquote{margin:12px 0 24px;border-left:3px solid #8766ad;padding:4px 0 4px 20px;font:italic 22px/1.55 Georgia,serif}
+.dream-library .library-label,.dream-library .library-note{font-size:15px;color:#60546d;margin:18px 0 6px}
+.dream-library ul{padding:0;list-style:none;margin:30px 0}
+.dream-library li{border-bottom:1px solid #c9bfd4;padding:5px 0}
+.dream-library .library-start{padding:14px 22px;background:#543378;border-radius:16px;text-decoration:none;color:white;margin-top:12px}

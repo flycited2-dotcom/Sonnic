@@ -1,7 +1,8 @@
+import {track} from "./events";
 import { useEffect, useRef } from "react";
 
 // Render only when opened. No image service receives the title or dream.
-export function DreamPrint({title, download}: {title:string; download:string}) {
+export function DreamPrint({title, download, motifs}: {title:string; download:string;motifs:string}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas=ref.current!;
@@ -41,6 +42,37 @@ export function DreamPrint({title, download}: {title:string; download:string}) {
         ctx.lineTo(1080,1350);
         ctx.fill();
       });
+      // Hand-drawn silhouettes from the reading. No image, text or title leaves this device.
+      ctx.fillStyle="#1d1838";
+      const scene=(motifs+" "+title).toLowerCase();
+      if(/поезд|вагон|электрич|train|railway/.test(scene)){
+        ctx.fillRect(0,1045,1080,18);
+        for(let x=45;x<1080;x+=130)ctx.fillRect(x,1060,12,120);
+        for(let x=88;x<980;x+=180){
+          ctx.beginPath();ctx.roundRect(x,972,174,68,12);ctx.fill();
+          ctx.fillRect(x+14,1034,146,11);
+          ctx.fillStyle="#ffdea1";
+          for(let j=0;j<5;j++)ctx.fillRect(x+13+j*31,985,21,24);
+          ctx.fillStyle="#1d1838";
+        }
+      } else if(/дом|окн|house|home|window/.test(scene)){
+        ctx.fillRect(690,914,180,185);
+        ctx.fill(new Path2D("M660 918L777 811L899 918Z"));
+        ctx.fillRect(833,838,20,74);
+        ctx.fillStyle="#ffe0ac";
+        for(const x of [710,735,798,823])for(const y of [936,969])ctx.fillRect(x,y,21,29);
+      } else if(/озер|озёр|мор[ея]|вод[аыеу]|ocean|lake|water|sea/.test(scene)){
+        ctx.fillStyle="#433657";ctx.fillRect(0,962,1080,225);
+        for(let i=0;i<110;i++){
+          ctx.fillStyle=i%3?"#ffdab272":"#ceb9d250";
+          ctx.fillRect(512+(random()-.5)*310,965+random()*210,12+random()*80,2+random()*4);
+        }
+      } else if(/птиц|попуга|полет|полёт|bird|parrot|fly/.test(scene)){
+        for(const [x,y,k] of [[292,660,1],[440,724,.8],[220,790,.6]]){
+          ctx.save();ctx.translate(x,y);ctx.scale(k,k);
+          ctx.fill(new Path2D("M-70 -17 Q-28 -27 0 0 Q28 -35 65 -36 Q15 -15 0 18 Q-24 -6 -70 -17"));ctx.restore();
+        }
+      }
       ctx.textAlign="center";
       ctx.fillStyle="#fffaf0";
       ctx.font="46px Georgia, serif";
@@ -60,8 +92,9 @@ export function DreamPrint({title, download}: {title:string; download:string}) {
     draw();
     container.addEventListener("toggle",draw);
     return ()=>container.removeEventListener("toggle",draw);
-  },[title]);
+  },[title,motifs]);
   function save(){
+    track("illustration");
     const link=document.createElement("a");
     link.download="sonnic.png";
     link.href=ref.current!.toDataURL();

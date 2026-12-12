@@ -337,3 +337,18 @@ body:has(.bridge-shell){background-color:#f5f2f7;background-image:radial-gradien
 @media(forced-colors:active){
  .bridge-shell textarea,.bridge-shell select,.bridge-shell .primary,.bridge-shell .mic-button{border:1px solid ButtonText}
 }
+
+.bridge-shell .reading-example,.bridge-shell .journal-list{border-block-start:1px solid #d2c7df;margin:8px 0;padding:0;overflow-wrap:anywhere}
+.bridge-shell :is(.reading-example,.journal-list) summary{color:#51356d;font-size:16px;line-height:1.55;padding:12px 0}
+.bridge-shell .journal-list details{border-top:1px solid #d2c7df}
+.bridge-shell .journal-list p,.bridge-shell .reading-example p{font-size:16px;line-height:1.6}
+.bridge-shell .reading-vote{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:16px 0}
+.bridge-shell .reading-vote button{flex:1 1 124px;font-size:15px;line-height:1.4;padding:8px;border-color:#a998bf}
+.bridge-shell .journal>.secondary{width:100%;border-color:#a998bf}
+.bridge-shell .journal>.field-help{margin:8px 0}
+
+.bridge-shell .full-reading{margin:22px 0;padding:20px;border-radius:20px;background:#fcfaff;border:1px solid #ad97c6;overflow-wrap:anywhere}
+.bridge-shell .full-reading h3{margin:0 0 8px;font:26px Georgia,serif}
+.bridge-shell .full-reading summary{color:#533074;line-height:1.55;padding:10px 0;font-weight:600}
+.bridge-shell .full-reading h4{margin:18px 0 4px;color:#522977}
+.bridge-shell .full-reading p{line-height:1.6;font-size:17px;margin:6px 0 16px}

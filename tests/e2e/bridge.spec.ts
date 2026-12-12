@@ -740,3 +740,81 @@ for(const width of [320,360,390,430]){
     expect(sends).toBe(1);
   });
 }
+
+for(const width of [320,360,390,430]){
+  test(`journal, feedback and preview require no additional submission at ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:844});
+    await mockBase(page);
+    let writes=0;
+    page.on("request",r=>{if(r.method()==="POST")writes++});
+    await page.goto("/bridge");
+    await page.locator(".reading-example summary").click();
+    await expect(page.locator(".reading-example")).toContainText("опоздал");
+    await page.evaluate(id=>sessionStorage.setItem("sonnic.bridge.job",id),jobId);
+    const reading={connection:"Важная связь",alternative:"Другой взгляд",practice:"Наблюдение"};
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("completed",{result:{...answer,offer:{mode:"preview",reading}}})}));
+    await page.reload();
+    await expect(page.locator(".bridge-result")).toBeFocused();
+    expect(page.url()).not.toContain(jobId);
+    await page.locator(".full-reading summary").click();
+    await expect(page.locator(".full-reading")).toContainText(reading.alternative);
+    await page.getByText("Откликнулось",{exact:true}).click();
+    await expect(page.locator(".reading-vote")).toContainText("Спасибо");
+    expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain(dreamText);
+    await page.getByText("Сохранить на этом устройстве",{exact:true}).click();
+    await expect(page.locator(".journal-list")).toHaveCount(1);
+    await page.getByRole("button",{name:"Записать другой сон"}).click();
+    await page.reload();
+    await page.locator(".journal-list>summary").click();
+    await page.locator(".journal-list details summary").click();
+    await expect(page.locator(".journal-list")).toContainText(dreamText);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.locator(".journal-list").screenshot({path:`test-results/journal-${width}-${test.info().project.name}.png`,scale:"css"});
+    await page.getByText("Удалить из дневника",{exact:true}).click();
+    await page.getByText("Подтвердить удаление",{exact:true}).click();
+    await expect(page.locator(".journal-list")).toHaveCount(0);
+    expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain(dreamText);
+    expect(writes).toBe(0);
+  });
+}
+
+test("test checkout only unlocks the full reading after the server refresh",async({page})=>{
+  await mockBase(page);await restore(page);
+  let paid=false,created=0;
+  const path=`**/api/v1/bridge/jobs/${jobId}`;
+  await page.route(path,route=>route.fulfill({json:snapshot("completed",{data_class:"synthetic",result:{...answer,data_class:"synthetic",offer:paid?
+    {mode:"sandbox",status:"succeeded",reading:{connection:"Уникальная связь",alternative:"Вторая гипотеза",practice:"Вспомните цвет."}}:
+    {mode:"sandbox",status:"available",rub:139}}})}));
+  await page.route(path+"/checkout",route=>{
+    created++;paid=true;
+    return route.fulfill({json:{status:"succeeded"}});
+  });
+  await page.goto("/bridge");
+  await expect(page.locator(".full-reading")).toContainText("без списания");
+  await expect(page.locator("body")).not.toContainText("Уникальная связь");
+  await page.locator(".full-reading button").click();
+  await page.locator(".full-reading summary").click();
+  await expect(page.locator(".full-reading")).toContainText("Уникальная связь");
+  await page.reload();
+  await expect(page.locator(".full-reading summary")).toBeVisible();
+  expect(created).toBe(1);
+});
+
+test("only editorial public routes in sitemap, still private during beta",async({page,request})=>{
+  const xml=await (await request.get("/sitemap.xml")).text();
+  const links=Array.from(xml.matchAll(/<loc>https:\/\/sonrazbor.ru(.*?)<\/loc>/g),m=>m[1]);
+  expect(links).toHaveLength(21);
+  for(const path of links){
+    expect(path).toMatch(/^\/sny(\/[a-z-]+)?$/);
+    const res=await request.get(path);
+    expect(res.status()).toBe(200);
+    expect(await res.text()).toContain("noindex");
+  }
+  for(const width of [320,360,390,430]){
+    await page.setViewportSize({width,height:844});
+    await page.goto("/sny/voda");
+    await expect(page.locator("h1")).toHaveText("К чему снится вода?");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/topic-${width}-${test.info().project.name}.png`,scale:"css"});
+  }
+});
