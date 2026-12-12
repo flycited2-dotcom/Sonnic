@@ -401,3 +401,26 @@ test("bridge defaults to interface speech, with an independent language override
   await page.locator(".voice-controls .text-button").click();
   await expect(page.locator(".mic-start")).toBeEnabled();
 });
+
+for (const denied of [false,true]) test("screen lock during dictation and hidden page flush, denied="+denied,async({page})=>{
+  await installSpeechDouble(page);
+  await page.addInitScript(deny=>{
+    Object.defineProperty(navigator,"wakeLock",{value:{request:async(type:string)=>{
+      if(deny) throw new Error("denied");
+      document.documentElement.dataset.lock=type;
+      return Object.assign(new EventTarget(),{release:async()=>{document.documentElement.dataset.lock="off";}});
+    }}});
+  },denied);
+  await page.goto("/");
+  await page.locator(".mic-start").click();
+  if(denied) await expect(page.getByText(/Экран может погаснуть/)).toBeVisible();
+  else await expect(page.locator("html")).toHaveAttribute("data-lock","screen");
+  await page.evaluate(()=>{
+    (window as any).speech.emit("Мне приснился дом у моря");
+    (window as any).speech.emit("");
+    Object.defineProperty(document,"hidden",{value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#dream")).toHaveValue("Мне приснился дом у моря");
+  if(!denied) await expect(page.locator("html")).toHaveAttribute("data-lock","off");
+});

@@ -51,6 +51,40 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
   const session = useRef<object | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const active = state !== "idle";
+  const recording = state === "starting" || state === "listening";
+  const [screenWarning,setScreenWarning] = useState(false);
+
+  useEffect(() => {
+    if (!recording) return;
+    let closed = false;
+    let lock: WakeLockSentinel | undefined;
+    setScreenWarning(false);
+    function lost() {
+      if (!closed) setScreenWarning(true);
+    }
+    function hidden() {
+      // Flush the last phrase while the recognizer is still reachable.
+      if (document.hidden) requestStop.current?.();
+    }
+    async function acquire() {
+      try {
+        const acquired = await navigator.wakeLock.request("screen");
+        if (closed) { await acquired.release(); return; }
+        lock = acquired;
+        lock.addEventListener("release",lost);
+        if (lock.released) lost();
+      } catch { lost(); }
+    }
+    document.addEventListener("visibilitychange",hidden);
+    if (document.hidden) hidden();
+    else void acquire();
+    return () => {
+      closed = true;
+      document.removeEventListener("visibilitychange",hidden);
+      lock?.removeEventListener("release",lost);
+      void lock?.release().catch(()=>{});
+    };
+  },[recording]);
 
   function clearTimers() { for (const id of timers.current) clearTimeout(id); timers.current.clear(); }
   function clearTimer(id: ReturnType<typeof setTimeout> | null) { if (id) { clearTimeout(id); timers.current.delete(id); } }
@@ -166,6 +200,7 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       rec.onresult=event=>{
         if(!isRound())return;
         const results=Array.from(event.results);
+        if (!results.some(result=>result[0].transcript.trim())) return;
         roundFinal=results.filter(result=>result.isFinal).map(result=>result[0].transcript).join(" ");
         roundHeard=results.map(result=>result[0].transcript).join(" ").trim();
         setPreview(heardText());
@@ -235,6 +270,9 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       </>}
     </div>
     <p id="voice-notice" className="field-help">{supported === false ? t.unsupported : t.notice}</p>
+    {recording && screenWarning && <p role="status" className="field-help">
+      {(uiLocale ?? locale)==="ru-RU" ? "Экран может погаснуть. Во время диктовки иногда касайтесь свободного места на экране." : "Your screen may sleep. Tap an empty area occasionally while dictating."}
+    </p>}
     <div role="status" aria-live="polite" className="voice-status">{active ? t[state as Exclude<State,"idle">] : status ? t[status] : ""}</div>
     {preview && <p className="voice-preview" aria-label={t.preview}>{preview}</p>}
     {error && <p className="error" role="alert">{t.errors[error as keyof typeof t.errors] || t.errors.unknown}</p>}
