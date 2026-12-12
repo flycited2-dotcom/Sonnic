@@ -804,6 +804,22 @@ test("only editorial public routes in sitemap, still private during beta",async(
   const xml=await (await request.get("/sitemap.xml")).text();
   const links=Array.from(xml.matchAll(/<loc>https:\/\/sonrazbor.ru(.*?)<\/loc>/g),m=>m[1]);
   expect(links).toHaveLength(21);
+  await page.goto("/sny");
+  await expect(page.locator("ul a")).toHaveCount(20);
+  for(const slug of ["byvshiy","dom","voda"]){
+    const path="/sny/"+slug;
+    await page.goto(path);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href","https://sonrazbor.ru"+path);
+    await expect(page.locator("article section").nth(1)).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Как разобрать свой сон"})).toBeVisible();
+    await expect(page.locator(".library-start")).toHaveAttribute("href","/bridge?utm_source=library");
+    const related=await page.locator("aside a").evaluateAll(nodes=>nodes.map(el=>el.getAttribute("href")));
+    expect(related.length).toBeGreaterThan(0);
+    for (const href of related){
+      expect(href).not.toBe(path);
+      expect(links).toContain(href);
+    }
+  }
   for(const path of links){
     expect(path).toMatch(/^\/sny(\/[a-z-]+)?$/);
     const res=await request.get(path);
