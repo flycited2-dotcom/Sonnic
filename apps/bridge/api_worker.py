@@ -8,7 +8,7 @@ from pathlib import Path
 import time
 from uuid import UUID, uuid4
 
-from .contracts import JobOutput
+from .contracts import ExtendedOutput
 from .queue import BridgeError, Principal, Queue
 from .xai_provider import XAIError, XAIProvider, XAISettings
 
@@ -146,7 +146,7 @@ class APIWorker:
         self.journal.clear()
 
     def deliver(self, record):
-        result = JobOutput.model_validate(record['output'])
+        result = ExtendedOutput.model_validate(record['output'])
         self.ledger.finish(record['packet'], record['telemetry'], 'completed')
         try:
             self.queue.submit_dispatch(self.service, result)

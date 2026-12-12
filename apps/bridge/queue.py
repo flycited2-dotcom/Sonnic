@@ -13,7 +13,7 @@ import time
 from uuid import UUID, uuid4
 
 from apps.api.sonnic.models import DreamInput
-from .contracts import JobInput, JobOutput
+from .contracts import JobInput, ExtendedOutput
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -55,6 +55,9 @@ class Queue:
                 created REAL NOT NULL, deadline REAL NOT NULL, lease_until REAL,
                 lease_id TEXT, claim_key TEXT, worker TEXT, output TEXT, output_hash TEXT,
                 reviewer TEXT, error TEXT, UNIQUE(owner, request_key))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS test_orders (
+                job TEXT PRIMARY KEY, ref TEXT UNIQUE NOT NULL, provider_id TEXT UNIQUE,
+                created REAL NOT NULL, status TEXT NOT NULL, redirect TEXT)""")
             columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             if "data_class" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN data_class TEXT NOT NULL DEFAULT 'synthetic'")
@@ -161,11 +164,11 @@ class Queue:
                             input_sha256=row["input_hash"], data_class=row["data_class"],
                             output_locale=body.locale, dream=body)
 
-    def submit(self, actor: Principal, result: JobOutput) -> str:
+    def submit(self, actor: Principal, result: ExtendedOutput) -> str:
         self.require(actor, "worker")
         # Validate even when an internal caller constructed an unchecked model.
-        result = JobOutput.model_validate_json(result.model_dump_json())
-        raw = serialized(result.model_dump(mode="json"))
+        result = ExtendedOutput.model_validate_json(result.model_dump_json())
+        raw = serialized(result.model_dump(mode="json", exclude={"deep"} if result.deep is None else set()))
         with self.db() as db:
             self.expire(db)
             row = self.owned(db, actor, result.job_id)
@@ -226,6 +229,7 @@ class Queue:
         with self.db() as db:
             row = self.owned(db, actor, job_id)
             db.execute("DELETE FROM dispatch_claims WHERE job=?", (row["id"],))
+            db.execute("DELETE FROM test_orders WHERE job=?", (row["id"],))
             db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
         # Return a non-persistent tombstone so the page can confirm the action.
         return {"job_id": str(job_id), "state": "cancelled", "attempt": row["attempt"],
@@ -249,7 +253,7 @@ class Queue:
             row = self.owned(db, actor, job_id)
             if row["state"] != "completed":
                 raise BridgeError("result_not_ready")
-            result = JobOutput.model_validate_json(row["output"])
+            result = ExtendedOutput.model_validate_json(row["output"])
             # Do not leak internal source notes, owner, lease or correlation hashes.
             return {"mode": "bridge_contract_preview", "origin_verified": False, "data_class": row["data_class"],
                     "locale": result.output_locale, "outcome": result.outcome,
@@ -262,13 +266,16 @@ class Queue:
         with self.db() as db:
             self.expire(db)
             row = self.owned(db, actor, job_id)
-            output = JobOutput.model_validate_json(row['output']) if row['output'] else None
+            output = ExtendedOutput.model_validate_json(row['output']) if row['output'] else None
             public = None
             if output:
                 public = {'mode': 'bridge_contract_preview', 'origin_verified': False, 'data_class': row['data_class'],
                           'locale': output.output_locale, 'outcome': output.outcome,
                           'reflection': output.reflection.model_dump() if output.reflection else None,
                           'safe_message': output.safe_message}
+            if output and output.deep and row['state']=='completed' and row['data_class']=='synthetic':
+                from .checkout import offer
+                public['offer'] = offer(db, row, output)
             return {'job_id': row['id'], 'state': row['state'], 'attempt': row['attempt'], 'error': row['error'],
                     'data_class': row['data_class'],
                     'case_id': row['case_id'], 'dream_text': json.loads(row['input']).get('dream_text'),

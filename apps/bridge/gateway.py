@@ -34,6 +34,8 @@ def route_for(path: str, method: str):
         '/api/v1/bridge/worker/billing/finish',
     }:
         return 'api'
+    if method in READ and (path in {'/sny', '/sitemap.xml'} or re.fullmatch(r'/sny/[a-z-]{1,48}', path)):
+        return 'web'
     if path in {'/bridge', '/bridge/connect', '/icon.svg'} and method in READ:
         return 'web'
     if (method in READ and re.fullmatch(r'/_next/static/[A-Za-z0-9_./@()\[\]-]+', path)
@@ -51,10 +53,10 @@ def route_for(path: str, method: str):
     if method == 'DELETE' and re.fullmatch(JOB, path):
         return 'api'
     if method == 'POST' and (path in {
-        '/api/v1/sessions/guest', '/api/v1/bridge/jobs', '/oauth/token',
+        '/api/v1/sessions/guest', '/api/v1/bridge/jobs', '/api/v1/bridge/payments/notification', '/oauth/token',
         '/api/v1/bridge/oauth/prepare', '/api/v1/bridge/oauth/approve',
         '/api/v1/bridge/connections/revoke',
-    } or re.fullmatch(JOB + r'/(review|cancel|retry)', path)):
+    } or re.fullmatch(JOB + r'/(review|cancel|retry|checkout)', path)):
         return 'api'
     return None
 

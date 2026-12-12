@@ -8,8 +8,8 @@ import time
 
 import httpx
 
-from .contracts import JobOutput
-from .prompt import make_api_instructions, make_api_prompt, validate_output
+from .contracts import ExtendedOutput, JobOutput
+from .prompt import deep_enabled, make_api_instructions, make_api_prompt, validate_output
 
 ENDPOINT = 'https://api.x.ai/v1/responses'
 USD_TICKS = 10_000_000_000
@@ -30,7 +30,7 @@ def ticks(value):
 
 
 def output_schema():
-    schema = JobOutput.model_json_schema()
+    schema = (ExtendedOutput if deep_enabled() else JobOutput).model_json_schema()
     def strict_object(node):
         if isinstance(node, dict):
             node.pop('default', None)

@@ -141,15 +141,15 @@
   "files": [
     {
       "path": "PROJECT_INSTRUCTIONS.md",
-      "sha256": "e8c6e55e32e4fd672fcb7b744a7ce4fa66a86d367d8108eeced22384b7d9e57b",
-      "bytes": 10110,
+      "sha256": "da145503b1113739b09445b470519d7cf1561e1a50d24d59f8546d13e290de14",
+      "bytes": 10575,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
     {
       "path": "STYLE_GUIDE.md",
-      "sha256": "9ba53faf273382819f722a5f15ce481665a398748721ab3aab7e4d53a5aeb63e",
-      "bytes": 3079,
+      "sha256": "c8ffff1b5874acdb4ca8527696f03cffc9225e6425f41dc34df45796e63de02f",
+      "bytes": 8541,
       "upload_allowed": true,
       "contains_personal_dreams": false
     },
@@ -211,8 +211,8 @@
     },
     {
       "path": "examples/blue-parrot.output.json",
-      "sha256": "29099e0445ddd12cf883f00bf9d75efb9e77080e19674f2e70294a8314b7681a",
-      "bytes": 1512,
+      "sha256": "d20144e175a3cc8a7114db4d9874ed081fba1da904b4be1a1c03024336f411b3",
+      "bytes": 1675,
       "upload_allowed": true,
       "contains_personal_dreams": false
     }

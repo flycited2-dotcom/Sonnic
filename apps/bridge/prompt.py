@@ -1,8 +1,9 @@
 """Shared Sonnic knowledge prompt and API result checks; no browser dependencies."""
 import json
+import os
 import re
 from pathlib import Path
-from .contracts import JobOutput
+from .contracts import ExtendedOutput, JobOutput
 
 ROOT = Path(__file__).resolve().parents[2]
 QUALITY_VERSION = "reflection-v2-insight-first"
@@ -45,9 +46,25 @@ def make_prompt(packet):
 
 
 
+def deep_enabled():
+    return os.getenv("SONNIC_DEEP_PREVIEW") == "true"
+
+
 def make_api_instructions(*, include_research=True):
     """Trusted API system instruction; no browser/project operating instructions."""
     instruction = (ROOT / 'packages/prompt_registry/sonnic-api-v2.md').read_text(encoding='utf-8')
+    if deep_enabled():
+        instruction = instruction.replace("do not generate an essay, a hidden paid continuation,",
+                                          "do not generate an essay,")
+        instruction += """
+Also produce a separate top-level deep object ONLY for outcome=reflection, otherwise null.
+Keep the free interpretation complete. Each field must add something specific and new in output_locale.
+connection: 50–80 words about a second grounded detail and how it changes the central reading.
+alternative: 50–80 words with a genuinely different plausible reading and the precise feeling
+or circumstance that could distinguish them. Do not invent personal facts.
+practice: a simple, optional, concrete observation to try over the next day, in 25–40 words.
+Never make a diagnosis or prediction. No commercial references or teasers in any field.
+"""
     sources = []
     for name in ('CULTURAL_GAPS.md', 'RESEARCH_NOTES.md'):
         if name == 'RESEARCH_NOTES.md' and not include_research:
@@ -104,7 +121,7 @@ def check_reflection_basics(result, packet):
 
 def validate_output(text, packet, *, check_quality=False):
     # JSON mode validates UUID strings strictly without accepting Python coercions.
-    result = JobOutput.model_validate_json(text, strict=True)
+    result = (ExtendedOutput if check_quality and deep_enabled() else JobOutput).model_validate_json(text, strict=True)
     for key in ('job_id', 'lease_id', 'attempt', 'input_sha256', 'output_locale'):
         if str(getattr(result, key)) != str(packet[key]):
             raise ValueError('correlation_mismatch')

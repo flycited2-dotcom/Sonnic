@@ -10,6 +10,7 @@ from pydantic import Field, StrictBool, ValidationError, model_validator
 
 from apps.api.sonnic.models import DreamInput, Model
 from .contracts import JobOutput
+from .checkout import checkout, notification
 from .oauth import SCOPE
 from .queue import BridgeError, Principal
 
@@ -109,6 +110,22 @@ def register_bridge(app, guest):
     @router.get('/api/v1/bridge/jobs/{job_id}')
     def snapshot(job_id: UUID, sid=Depends(guest)):
         return call(queue().snapshot_for_site, actor(sid), job_id)
+
+    @router.post('/api/v1/bridge/jobs/{job_id}/checkout')
+    def start_checkout(job_id: UUID, sid=Depends(guest)):
+        return call(checkout, queue(), actor(sid), job_id, oauth().settings.origin)
+
+    @router.post('/api/v1/bridge/payments/notification')
+    def payment_notification(body: dict):
+        event = body.get('event')
+        data = body.get('object')
+        if event not in ('payment.succeeded', 'payment.canceled', 'refund.succeeded') or not isinstance(data, dict):
+            raise HTTPException(400, 'invalid_notification')
+        payment = data.get('payment_id' if event == 'refund.succeeded' else 'id')
+        if not isinstance(payment, str) or not 8 <= len(payment) <= 80:
+            raise HTTPException(400, 'invalid_notification')
+        call(notification, queue(), event, payment, oauth().settings.origin)
+        return {'received': True}
 
     @router.post('/api/v1/bridge/jobs/{job_id}/review')
     def review(job_id: UUID, body: Review, sid=Depends(guest)):

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 
 from apps.api.sonnic.models import Model
-from .contracts import JobInput, JobOutput
+from .contracts import JobInput, ExtendedOutput
 from .queue import BridgeError, Principal
 from .xai_provider import XAIError, XAIProvider, XAISettings, ticks
 from .openai_provider import OpenAIProvider, OpenAISettings
@@ -190,7 +190,7 @@ def register_dispatch(app):
         return {'state': 'failed'}
 
     @router.post('/submit')
-    def submit(body: JobOutput, actor=Depends(service)):
+    def submit(body: ExtendedOutput, actor=Depends(service)):
         return {'state': call(app.state.bridge_queue.submit_dispatch, actor, body)}
 
     @router.post('/billing/reserve')

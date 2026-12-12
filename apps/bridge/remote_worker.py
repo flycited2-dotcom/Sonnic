@@ -81,7 +81,10 @@ class RemoteQueue:
         self.request('fail', self.lease(job_id, lease_id, attempt) | {'error': error})
 
     def submit_dispatch(self, service, output):
-        value = self.request('submit', output.model_dump(mode='json'))
+        payload = output.model_dump(mode='json')
+        if payload.get('deep') is None:
+            payload.pop('deep', None)
+        value = self.request('submit', payload)
         if value.get('state') != 'completed':
             raise RemoteTransportError()
         return value['state']

@@ -32,6 +32,12 @@ class SourceUse(Model):
     note: str = Field(min_length=10, max_length=280)
 
 
+class DeepReading(Model):
+    connection: str = Field(min_length=80, max_length=1200)
+    alternative: str = Field(min_length=80, max_length=1200)
+    practice: str = Field(min_length=45, max_length=600)
+
+
 class JobOutput(Model):
     contract_version: Literal["sonnic-project-v1"] = CONTRACT_VERSION
     knowledge_version: Literal["knowledge-v1"] = PACK_VERSION
@@ -52,6 +58,21 @@ class JobOutput(Model):
                 raise ValueError("reflection_required")
         elif self.reflection is not None or not self.safe_message or len(self.safe_message) < 10:
             raise ValueError("safe_message_required")
+        return self
+
+
+class ExtendedOutput(JobOutput):
+    """API delivery only. The existing browser and MCP contracts stay unchanged."""
+    deep: DeepReading | None = None
+
+    @model_validator(mode="after")
+    def distinct_reading(self):
+        if self.deep:
+            if self.outcome != "reflection" or not self.reflection:
+                raise ValueError("unexpected_deep_reading")
+            sections = [*self.deep.model_dump().values(), self.reflection.summary, self.reflection.key_connection]
+            if len({" ".join(part.casefold().split()) for part in sections}) != len(sections):
+                raise ValueError("duplicate_deep_section")
         return self
 
 
