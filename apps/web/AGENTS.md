@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Mobile UX acceptance
+
+The owner requires phone testing for public interface changes. Verify the entry, dictation controls, waiting state and completed result at narrow phone widths (including 320, 360, 390 and 430 CSS px) as applicable. Inspect mobile screenshots, keep text and tap targets readable, and verify that completion brings the answer into view without scrolling through the original dream. Use mocked fictional jobs for UI checks; do not create paid generations merely to test layout.

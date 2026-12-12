@@ -382,3 +382,22 @@ for(const width of [320,360,390,430])for(const en of [false,true])test(`bridge p
   await page.getByRole('checkbox').check();
   await expect(page.getByRole('button',{name:en?'Send dream for reflection':'Передать сон на разбор'})).toBeEnabled();
 });
+
+test("bridge defaults to interface speech, with an independent language override",async({page})=>{
+  await installSpeechDouble(page);
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{cases:[],automatic_dispatch:true,processor_connected:true,processing_provider:"openai",processing_transport:"openai_api",personal_input_enabled:true,synthetic_only:false}}));
+  await page.goto("/bridge");
+  const language=page.locator(".voice-language select");
+  await expect(language).not.toBeVisible();
+  await expect(language).toHaveValue("ru-RU");
+  await page.getByRole("button",{name:"Switch interface to English"}).click();
+  await expect(language).toHaveValue("en-US");
+  await page.locator(".bridge-form-options summary").click();
+  await language.selectOption("ar-SA");
+  await page.locator(".bridge-form-options summary").click();
+  await page.locator(".mic-start").click();
+  expect(await page.evaluate(()=>(window as unknown as {speech:{lang:string}}).speech.lang)).toBe("ar-SA");
+  await expect(page.locator("#bridge-locale")).toHaveValue("en-US");
+  await page.locator(".voice-controls .text-button").click();
+  await expect(page.locator(".mic-start")).toBeEnabled();
+});

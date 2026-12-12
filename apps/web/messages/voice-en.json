@@ -3,7 +3,7 @@
   "stop": "Stop and insert",
   "cancel": "Cancel recording",
   "language": "Recognition language",
-  "notice": "Press the microphone, speak, then “Stop and insert”. Up to 5 minutes. Your browser may send audio to its recognition service; Sonnic does not store audio.",
+  "notice": "Up to 5 minutes. Your browser may send audio to its speech service. Sonnic does not store audio.",
   "unsupported": "Speech recognition is unavailable in this browser. Type your dream or try a browser that supports the Web Speech API.",
   "starting": "Connecting speech recognition… Your browser may request microphone access.",
   "listening": "Listening… Tell us about your dream. When you finish, press “Stop and insert”.",

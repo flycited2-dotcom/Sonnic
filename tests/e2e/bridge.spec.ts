@@ -6,7 +6,7 @@ const dreamText = "Мне приснился синий попугай, кото
 const answer = { locale: "ru-RU", origin_verified: false, data_class: "personal", outcome: "reflection", safe_message: null,
   reflection: { title: "Синий попугай у окна", symbols: [{ label: "Попугай", evidence: "синий попугай" }],
     summary: "В рассказе выделяются попугай и окно; их личное значение зависит от ваших ассоциаций.", key_connection: "Можно сопоставить образ птицы с тем, что сейчас просится наружу.", reflection_question: "Что вы чувствовали, глядя на попугая?" } };
-const config = { automatic_dispatch: true, chatgpt_connected: true, worker_state: "ready", oauth_configured: true, personal_input_enabled: true, synthetic_only: false,
+const config = { processing_provider: "chatgpt", processing_transport: "chatgpt_browser", processor_connected: true, automatic_dispatch: true, chatgpt_connected: true, worker_state: "ready", oauth_configured: true, personal_input_enabled: true, synthetic_only: false,
   mcp_url: "https://sonnic.example/mcp", cases: [
     { id: "blue-parrot-ru", dream_text: "приснился синий попугай", locale: "ru-RU" },
   ] };
@@ -32,10 +32,168 @@ async function restore(page: Page) {
   }, {id: jobId, key: "09aac5c3-7ef7-4538-9be2-06026020830e"});
 }
 
+for (const width of [320,360,390,430]) {
+  test(`OpenAI consent, voice controls and answer fit phone ${width}`,async({page})=>{
+    await page.setViewportSize({width,height:900});
+    await mockBase(page);
+    const english=width===360||width===430;
+    const selected={...config,processing_provider:'openai',processing_transport:'openai_api'};
+    let completed=false;
+    let sends=0;
+    await page.route('**/api/v1/bridge/config',route=>route.fulfill({json:selected}));
+    await page.route('**/api/v1/bridge/jobs',route=>{
+      sends++;
+      expect(route.request().postDataJSON()).toMatchObject({
+        expected_processing_provider:'openai',expected_processing_transport:'openai_api'});
+      return route.fulfill({status:201,json:{job_id:jobId,automatic_dispatch:true}});
+    });
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot(completed?'completed':'leased')}));
+    await page.goto('/bridge');
+    if(english)await page.getByRole('button',{name:'Switch interface to English'}).click();
+    const send=page.getByRole('button',{name:english?'Send dream for reflection':'Передать сон на разбор'});
+    await page.getByLabel(english?'Your dream':'Ваш сон',{exact:true}).fill(dreamText);
+    await expect(send).toBeDisabled();
+    await page.locator('.bridge-privacy-details summary').click();
+    await expect(page.locator('.bridge-privacy-details')).toContainText('OpenAI');
+    await page.locator('.bridge-privacy-details summary').click();
+    await page.getByRole('checkbox').check();
+    await send.click();
+    await expect(page.getByRole('heading',{name:english?'The service is reflecting on the dream':'Сервис разбирает сон'})).toBeVisible();
+    completed=true;
+    await expect(page.locator('.bridge-answer h2')).toHaveText(answer.reflection.title,{timeout:12000});
+    expect(sends).toBe(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    const bounds=await page.locator('.bridge-answer h2').boundingBox();
+    expect(bounds&&bounds.y>=0&&bounds.y<900).toBeTruthy();
+    await page.screenshot({path:`test-results/openai-phone-${width}-${test.info().project.name}.png`,fullPage:true});
+  });
+}
+
 async function fillDream(page: Page) {
   await page.getByLabel("Ваш сон").fill(dreamText);
-  await page.getByRole("checkbox", { name: /Я согласен отправить/ }).check();
+  await page.getByRole("checkbox").check();
 }
+
+for (const provider of ["xai","chatgpt"]) {
+for (const english of [false,true]) {
+  test(`compact consent keeps processing details available without provider branding (${provider}, ${english?'EN':'RU'})`, async ({page})=>{
+    await mockBase(page);
+    let submitted:unknown;
+    const transport=provider==="xai"?"xai_api":"chatgpt_browser";
+    await page.route("**/api/v1/bridge/jobs",route=>{submitted=route.request().postDataJSON();return route.fulfill({status:201,json:{job_id:jobId}});});
+    await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,processing_provider:provider,processing_transport:transport,synthetic_only:true,personal_input_enabled:false}}));
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("leased")}));
+    await page.goto("/bridge");
+    if(english)await page.getByRole("button",{name:"Switch interface to English"}).click();
+    const consent=page.locator(".privacy-check");
+    await expect(consent).toContainText(english?"fictional dream":"вымышленный сон");
+    await expect(consent).toContainText(english?"I agree to have this text processed for reflection.":"Согласен на обработку текста для разбора.");
+    expect((await consent.innerText()).trim().length).toBeLessThan(160);
+    await expect(consent).not.toContainText(english?"30 days":"30 дней");
+    await expect(consent).not.toContainText(/\bAPI\b/i);
+    await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
+    const details=page.locator(".bridge-privacy-details");
+    await expect(details).toHaveJSProperty("open",false);
+    await expect(details.locator("summary")).toHaveText(english?"About data processing":"Подробнее об обработке данных");
+    const dataPolicy=details.locator("p");
+    await expect(dataPolicy).not.toBeVisible();
+    await details.locator("summary").click();
+    await expect(dataPolicy).toBeVisible();
+    await expect(details).toContainText(english?/external.*service/i:/внешн.*сервис/i);
+    await expect(details).toContainText(english?"up to 30 days":"до 30 дней");
+    await expect(details).toContainText(english?/Sonnic.*server|server.*Sonnic/i:/сервер.*Sonnic/i);
+    await expect(details).toContainText(english?/backup/i:/резервн/i);
+    await expect(details).toContainText(english?/does not store audio/i:/Аудио Sonnic не сохраняет/i);
+    await expect(details).not.toContainText(/\bAPI\b/i);
+    await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
+    await details.locator("summary").click();
+    await expect(dataPolicy).not.toBeVisible();
+    const send=page.getByRole("button",{name:english?"Send dream for reflection":"Передать сон на разбор"});
+    if(test.info().project.name==="mobile"){
+      const bounds=await consent.boundingBox(),button=await send.boundingBox();
+      expect(bounds&&button&&button.y-(bounds.y+bounds.height)<220).toBeTruthy();
+    }
+    await page.getByLabel(english?"Your dream":"Ваш сон",{exact:true}).fill(dreamText);
+    await expect(send).toBeDisabled();
+    await page.getByRole("checkbox").check();
+    await send.click();
+    await expect(page.getByRole("heading",{name:english?"The service is reflecting on the dream":"Сервис разбирает сон"})).toBeVisible();
+    expect(submitted).toMatchObject({synthetic:true,expected_processing_provider:provider,expected_processing_transport:transport});
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("cancelled",{dream_text:null,result:null})}));
+    await page.getByRole("button",{name:english?"Delete dream from server":"Удалить сон с сервера"}).click();
+    await expect(page.getByRole("status")).toContainText(english?"copies held by processing providers":"Копии у поставщиков обработки");
+    await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
+  });
+}
+}
+
+for (const setup of [
+  {name:"missing",processing_provider:undefined,processing_transport:undefined},
+  {name:"unknown",processing_provider:"other",processing_transport:"other_api"},
+  {name:"mismatched",processing_provider:"xai",processing_transport:"chatgpt_browser"},
+]) {
+  test(`unknown processing terms prevent consent and submission (${setup.name})`,async({page})=>{
+    await mockBase(page);
+    await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,...setup}}));
+    let submissions=0;
+    await page.route("**/api/v1/bridge/jobs",route=>{submissions++;return route.abort();});
+    await page.goto("/bridge");
+    await page.getByLabel("Ваш сон",{exact:true}).fill(dreamText);
+    await expect(page.getByRole("checkbox")).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Передать сон на разбор"})).toBeDisabled();
+    await expect(page.locator(".privacy-check")).toContainText("Согласие будет доступно после проверки подключения.");
+    await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
+    expect(submissions).toBe(0);
+  });
+}
+
+test("switching processing providers revokes old consent and preserves the draft",async({page})=>{
+  await page.clock.install();await mockBase(page);
+  let nextConfig:Record<string,unknown>=config;
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:nextConfig}));
+  await page.goto("/bridge");await fillDream(page);
+  const submit=page.getByRole("button",{name:"Передать сон на разбор"});
+  await expect(submit).toBeEnabled();
+  nextConfig={...config,processing_provider:"xai",processing_transport:"xai_api"};
+  await page.clock.fastForward(11000);
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  await expect(page.getByLabel("Ваш сон",{exact:true})).toHaveValue(dreamText);
+  await page.getByRole("checkbox").check();
+  await expect(submit).toBeEnabled();
+});
+
+test("a provider change rejected during submission requires fresh consent without resending",async({page})=>{
+  await mockBase(page);
+  let submissions=0;
+  await page.route("**/api/v1/bridge/jobs",route=>{submissions++;return route.fulfill({status:409,json:{detail:"provider_changed"}});});
+  await page.goto("/bridge");await fillDream(page);
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,processing_provider:"xai",processing_transport:"xai_api"}}));
+  await page.getByRole("button",{name:"Передать сон на разбор"}).click();
+  await expect(page.locator("#bridge-submit-error")).toContainText("Условия обработки изменились");
+  await expect(page.locator(".privacy-check")).toContainText("Согласен на обработку текста для разбора.");
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("button",{name:"Передать сон на разбор"})).toBeDisabled();
+  await expect(page.getByLabel("Ваш сон",{exact:true})).toHaveValue(dreamText);
+  expect(submissions).toBe(1);
+});
+
+test("xAI service failures display actionable messages without exposing provider diagnostics",async({page})=>{
+  await mockBase(page);await restore(page);
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,processing_provider:"xai",processing_transport:"xai_api"}}));
+  for(const [code,message] of [
+    ["provider_auth","оператору нужно проверить подключение"],
+    ["provider_rate_limited","достиг лимита обработки"],
+    ["provider_unavailable","временно недоступен"],
+    ["provider_credit","пополнить баланс"],
+    ["budget_exceeded","Тестовый лимит обработки исчерпан"],
+  ]) {
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("failed",{error:code})}));
+    await page.goto("/bridge");
+    await expect(page.locator(".input-card .error")).toContainText(message);
+    await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
+  }
+});
 
 test("bridge accepts owner dream only after explicit consent", async ({ page }) => {
   await mockBase(page);
@@ -46,10 +204,10 @@ test("bridge accepts owner dream only after explicit consent", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Расскажите свой сон" })).toBeVisible();
   await page.getByLabel("Ваш сон").fill(dreamText);
   await expect(page.getByRole("button", { name: "Передать сон на разбор" })).toBeDisabled();
-  await page.getByRole("checkbox", { name: /Я согласен отправить/ }).check();
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Передать сон на разбор" }).click();
   await expect(page.getByRole("heading", { name: "Сон сохранён и ждёт разбора" })).toBeVisible();
-  expect(submitted).toMatchObject({ dream: { dream_text: dreamText, locale: "ru-RU", content_language: "ru" } });
+  expect(submitted).toMatchObject({ expected_processing_provider:"chatgpt",expected_processing_transport:"chatgpt_browser",dream: { dream_text: dreamText, locale: "ru-RU", content_language: "ru" } });
 });
 
 test("lost create response reuses the idempotency key", async ({ page }) => {
@@ -86,7 +244,7 @@ test("queued job completes automatically without handoff or review", async ({ pa
 
 test("offline dispatcher prevents new submissions", async ({ page }) => {
   await mockBase(page);
-  await page.route("**/api/v1/bridge/config", route => route.fulfill({ json: {...config, chatgpt_connected:false, worker_state:"offline"} }));
+  await page.route("**/api/v1/bridge/config", route => route.fulfill({ json: {...config, processor_connected:false, chatgpt_connected:false, worker_state:"offline"} }));
   await page.goto("/bridge");
   await fillDream(page);
   await expect(page.getByRole("button", { name: "Передать сон на разбор" })).toBeDisabled();
@@ -147,11 +305,35 @@ test("short dream response asking for context renders without another submission
   }) }));
   await page.goto("/bridge");
   await expect(page.getByRole("region", { name: "Готовый разбор" })).toContainText(message);
+  await expect(page.locator('.bridge-result-details')).toHaveCount(0);
+  await expect(page.locator('.reflection-question')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Записать другой сон'})).toBeVisible();
   await expect(page.getByRole("button", { name: /Принять разбор|Скопировать задание/ })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("region", { name: "Готовый разбор" })).toContainText(message);
   expect(submissions).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("reflection paragraphs remain readable after reload without resubmission", async ({page})=>{
+  await mockBase(page); await restore(page);
+  const paragraphs=["В сцене есть возможность действовать, но герой выбирает подождать.","Спокойное ожидание допускает вопрос о собственном темпе; оно не доказывает нерешительность."];
+  let submissions=0;
+  await page.route("**/api/v1/bridge/jobs",route=>{submissions++;return route.fulfill({status:500});});
+  await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("completed",{result:{...answer,reflection:{...answer.reflection,summary:paragraphs.join("\n\n")}}})}));
+  await page.goto("/bridge");
+  await expect(page.locator(".bridge-summary p")).toHaveText(paragraphs);
+  const details=page.locator('.bridge-result-details');
+  await expect(details).not.toHaveAttribute('open','');
+  await expect(page.locator('.connection')).not.toBeVisible();
+  await expect(page.locator('.reflection-question')).toBeVisible();
+  await details.locator('summary').click();
+  await expect(details).toContainText('синий попугай');
+  await expect(details.locator('.connection')).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".bridge-summary p")).toHaveText(paragraphs);
+  expect(submissions).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
 test("completed personal job can be physically deleted", async ({ page }) => {
@@ -162,12 +344,51 @@ test("completed personal job can be physically deleted", async ({ page }) => {
     return route.fulfill({ json: snapshot("completed") });
   });
   await page.goto("/bridge");
+  const tools=page.locator('.bridge-job-tools');
+  await expect(tools).toHaveJSProperty('open',false);
+  await expect(page.getByRole("button", { name: "Удалить сон с сервера" })).not.toBeVisible();
+  await tools.locator(':scope > summary').click();
   await page.getByRole("button", { name: "Удалить сон с сервера" }).click();
   await expect(page.getByRole("heading", { name: "Сон удалён" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("Активная запись");
   await expect.poll(() => deletes).toBe(1);
   expect(new URL(page.url()).searchParams.has("job")).toBe(false);
   expect(await page.evaluate(() => sessionStorage.getItem("sonnic.bridge.job"))).toBeNull();
+});
+
+test('failed deletion stays visible beside the action after a successful background read and waits for an explicit retry',async({page})=>{
+  await page.clock.install();await mockBase(page);await restore(page);
+  let deletes=0,reads=0;
+  await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>{
+    if(route.request().method()==='DELETE'){
+      deletes++;
+      return deletes===1?route.fulfill({status:503,json:{detail:'connection_failed'}}):route.fulfill({json:snapshot('cancelled',{dream_text:null,result:null})});
+    }
+    reads++;
+    return route.fulfill({json:snapshot('completed')});
+  });
+  await page.goto('/bridge');
+  const result=page.getByRole('region',{name:'Готовый разбор'}),tools=page.locator('.bridge-job-tools');
+  await expect(result).toBeVisible();
+  await tools.locator(':scope > summary').click();
+  const remove=tools.getByRole('button',{name:'Удалить сон с сервера'}),before=reads;
+  await remove.click();
+  await expect.poll(()=>reads).toBeGreaterThan(before);
+  const error=tools.getByRole('alert');
+  await expect(error).toContainText('Не удалось связаться с сервером');
+  await expect(remove).toBeEnabled();
+  await expect(result).toContainText(answer.reflection.title);
+  await tools.locator('.bridge-original > summary').click();
+  await expect(tools.locator('.bridge-dream')).toHaveText(dreamText);
+  await page.clock.fastForward(20000);
+  await expect(error).toBeVisible();
+  expect(deletes).toBe(1);
+  await remove.click();
+  await expect(page.getByRole('heading',{name:'Сон удалён'})).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Активная запись');
+  await expect(result).toHaveCount(0);
+  await expect(tools).toHaveCount(0);
+  expect(deletes).toBe(2);
 });
 
 test("English interface persists and submits an English result request", async ({ page }) => {
@@ -179,7 +400,7 @@ test("English interface persists and submits an English result request", async (
   await page.getByRole("button", {name:"Switch interface to English"}).click();
   await expect(page.getByRole("heading", {name:"Tell us your dream"})).toBeVisible();
   await page.getByLabel("Your dream").fill("I dreamed that a silver boat waited beside a quiet station.");
-  await page.getByRole("checkbox", {name:/I agree to send/}).check();
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", {name:"Send dream for reflection"}).click();
   await expect(page.getByRole("heading", {name:"Dream saved and waiting for reflection"})).toBeVisible();
   expect(submitted.dream.locale).toBe("en-US");
@@ -212,6 +433,7 @@ test("new dream clears the previous text, emotion and consent", async ({ page })
   await page.route(`**/api/v1/bridge/jobs/${jobId}`, route=>route.fulfill({json:snapshot("completed")}));
   await page.goto("/bridge");
   await fillDream(page);
+  await page.locator(".bridge-form-options>summary").click();
   await page.getByLabel("Чувство после пробуждения").fill("удивление");
   await page.getByRole("button", {name:"Передать сон на разбор"}).click();
   await expect(page.getByRole("region", {name:"Готовый разбор"})).toBeFocused();
@@ -223,7 +445,7 @@ test("new dream clears the previous text, emotion and consent", async ({ page })
 
 test("failed job remains deletable and cannot retry while offline", async ({ page }) => {
   await mockBase(page); await restore(page);
-  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,chatgpt_connected:false,worker_state:"offline"}}));
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{...config,processor_connected:false,chatgpt_connected:false,worker_state:"offline"}}));
   await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("failed",{error:"model_limit"})}));
   await page.goto("/bridge");
   await expect(page.getByRole("button",{name:"Повторить обработку"})).toBeDisabled();
@@ -259,7 +481,11 @@ test("bridge entry layout, FAQ and narrow-screen result", async ({ page }) => {
   await mockBase(page);
   await page.goto("/bridge");
   await page.getByText("Где сохраняются текст и ответ?",{exact:true}).click();
-  await expect(page.getByRole("region",{name:"Вопросы о сервисе"}).getByText("временный чат ChatGPT без персонализации",{exact:false})).toBeVisible();
+  const policy=page.getByRole("region",{name:"Вопросы о сервисе"});
+  await expect(policy.getByText(/до 30 дней/)).toBeVisible();
+  await expect(policy).toContainText(/внешн.*сервис/i);
+  await expect(policy).not.toContainText(/\bAPI\b/i);
+  await expect(page.locator("body")).not.toContainText(/xAI|ChatGPT/i);
   await page.screenshot({path:`test-results/bridge-entry-${test.info().project.name}.png`,fullPage:true});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.setViewportSize({width:320,height:740});
@@ -304,3 +530,213 @@ test("unavailable result polling stops after three retries and supports manual r
   await page.getByRole("button",{name:"Обновить статус"}).click();
   await expect(page.getByRole("region",{name:"Готовый разбор"})).toBeVisible();
 });
+
+
+for(const width of [320,360,390,430]) {
+  test(`mobile entry keeps writing visible and touch controls readable at ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:844});
+    await mockBase(page);
+    await page.addInitScript(()=>{(window as any).SpeechRecognition=class {};});
+    await page.goto('/bridge');
+    const input=page.getByLabel('Ваш сон',{exact:true});
+    await expect(input).toBeInViewport();
+    const bounds=await input.boundingBox();
+    expect(bounds!.y+bounds!.height).toBeLessThan(844);
+    const mic=page.getByRole('button',{name:'Наговорить сон'});
+    await expect(mic).toBeEnabled();
+    expect((await mic.boundingBox())!.height).toBeGreaterThanOrEqual(52);
+    expect(await mic.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    const send=page.getByRole('button',{name:'Передать сон на разбор'});
+    expect(await send.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
+    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    await expect(page.locator('.bridge-form-options')).toHaveJSProperty('open',false);
+    await page.locator('.bridge-form-options>summary').click();
+    await expect(page.getByLabel('Чувство после пробуждения')).toBeVisible();
+    await expect(page.getByLabel('Язык результата')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.locator('.bridge-form-options>summary').click();
+    await page.screenshot({path:`test-results/mobile-entry-${width}-${test.info().project.name}.png`,fullPage:true});
+  });
+}
+
+test('completed answer replaces the waiting screen and scrolls into view despite a long original dream',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await mockBase(page);
+  let state='leased',submissions=0;
+  const longDream=dreamText.repeat(110);
+  await page.route('**/api/v1/bridge/jobs',route=>{submissions++;return route.fulfill({status:201,json:{job_id:jobId}});});
+  await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot(state,{dream_text:longDream})}));
+  await page.goto('/bridge');await fillDream(page);
+  await page.getByRole('button',{name:'Передать сон на разбор'}).click();
+  await expect(page.getByRole('heading',{name:'ChatGPT готовит разбор'})).toHaveCount(0);
+  await expect(page.locator('.bridge-progress')).toBeVisible();
+  await expect(page.locator('.bridge-original')).toHaveJSProperty('open',false);
+  await page.locator('.bridge-original>summary').click();
+  await page.locator('.bridge-actions').scrollIntoViewIfNeeded();
+  state='completed';
+  const result=page.getByRole('region',{name:'Готовый разбор'});
+  await expect(result).toBeFocused();
+  await expect(result.getByRole('heading',{name:'Ваш разбор',exact:true})).toBeInViewport();
+  await expect(result.locator('.bridge-summary')).toBeInViewport();
+  await expect(page.locator('.bridge-progress')).toHaveCount(0);
+  await expect(page.locator('.bridge-original')).toHaveJSProperty('open',false);
+  expect(await result.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('.bridge-job-card')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await page.screenshot({path:`test-results/mobile-ready-${test.info().project.name}.png`,fullPage:true});
+  await page.reload();
+  await expect(result).toBeFocused();
+  await expect(result.getByRole('heading',{name:'Ваш разбор',exact:true})).toBeInViewport();
+  expect(submissions).toBe(1);
+});
+
+for(const width of [320,360,390,430])for(const english of [false,true]) {
+  test(`completed mobile reflection has a clear next step without starting another generation (${width}px, ${english?'EN':'RU'})`,async({page})=>{
+    await page.setViewportSize({width,height:844});
+    await mockBase(page);await restore(page);
+    await page.addInitScript(lang=>localStorage.setItem('sonnic.bridge.uiLocale',lang),english?'en':'ru');
+    let writes=0;
+    page.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/v1/')&&!['GET','HEAD'].includes(request.method()))writes++;});
+    await page.route('**/api/v1/bridge/config',route=>route.fulfill({json:{...config,processing_provider:'xai',processing_transport:'xai_api',synthetic_only:true,personal_input_enabled:false}}));
+    const localized=english?{...answer,locale:'en-US',data_class:'synthetic',reflection:{title:'The blue parrot by the window',summary:'The bird waits beside an open window. The scene leaves space to notice whether waiting feels reassuring or restrictive; your own associations can change the meaning.',key_connection:'The open window offers a possible direction, while the bird remains still.',reflection_question:'Did the waiting bird feel calm or confined?',symbols:[{label:'Blue parrot',evidence:'a blue parrot'}]}}:{...answer,data_class:'synthetic'};
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot('completed',{data_class:'synthetic',result:localized})}));
+    await page.goto('/bridge');
+    const result=page.getByRole('region',{name:english?'Completed reflection':'Готовый разбор'});
+    await expect(result).toBeFocused();
+    await expect(result.getByRole('heading',{name:english?'Your reflection':'Ваш разбор',exact:true})).toBeInViewport();
+    await expect(result.getByText(english?'A question for yourself':'Вопрос к себе',{exact:true})).toBeVisible();
+    await expect(result).toContainText(english?'There is no need to reply on this page.':'Отвечать на сайте не нужно.');
+    await expect(result.getByRole('textbox')).toHaveCount(0);
+    const details=page.locator('.bridge-result-details'),summary=details.locator(':scope > summary');
+    await expect(details).toHaveJSProperty('open',false);
+    await expect(summary).toHaveAccessibleName(english?'Explore the dream details':'Посмотреть связь образов');
+    await expect(details.locator('.connection')).not.toBeVisible();
+    await summary.scrollIntoViewIfNeeded();
+    expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(52);
+    expect(await summary.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    await summary.focus();await page.keyboard.press('Enter');
+    await expect(details).toHaveJSProperty('open',true);
+    await expect(details.locator('.connection')).toContainText(localized.reflection.key_connection);
+    await expect(details.locator('.symbols')).toContainText(localized.reflection.symbols[0].evidence);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/result-flow-open-${english?'en':'ru'}-${width}-${test.info().project.name}.png`,fullPage:true});
+    await summary.focus();await page.keyboard.press('Space');
+    await expect(details).toHaveJSProperty('open',false);
+    const tools=page.locator('.bridge-job-tools');
+    await expect(tools).toHaveJSProperty('open',false);
+    const remove=page.getByRole('button',{name:english?'Delete dream from server':'Удалить сон с сервера'});
+    await expect(remove).not.toBeVisible();
+    await tools.locator(':scope > summary').click();
+    await expect(remove).toBeEnabled();
+    await page.locator('.bridge-original > summary').click();
+    await expect(page.locator('.bridge-original .bridge-dream')).toHaveText(dreamText);
+    const help=page.locator('.bridge-completed-help');
+    await expect(help).toHaveJSProperty('open',false);
+    await expect(page.locator('.bridge-faq')).not.toBeVisible();
+    await page.getByRole('link',{name:english?'How it works':'Как это работает',exact:true}).click();
+    await expect(help).toHaveJSProperty('open',true);
+    await expect(page.locator('#how-it-works')).toBeInViewport();
+    await expect(page.getByRole('button',{name:english?'Record another dream':'Записать другой сон'})).toBeVisible();
+    expect(writes).toBe(0);
+    await page.reload();
+    await expect(result).toBeFocused();
+    await expect(details).toHaveJSProperty('open',false);
+    await expect(tools).toHaveJSProperty('open',false);
+    await expect(help).toHaveJSProperty('open',false);
+    expect(writes).toBe(0);
+  });
+}
+
+for(const english of [false,true]) {
+  test(`mobile glass disclosures keep labels readable and support the keyboard (${english?'EN':'RU'})`,async({page})=>{
+    await page.setViewportSize({width:320,height:844});
+    await mockBase(page);
+    await page.goto('/bridge');
+    if(english)await page.getByRole('button',{name:'Switch interface to English'}).click();
+    const item=page.locator('.bridge-faq details').first();
+    const summary=item.locator('summary');
+    await expect(summary).toHaveAccessibleName(english?'How long does a response take?':'Сколько ждать ответ?');
+    await summary.focus();await page.keyboard.press('Enter');
+    await expect(item).toHaveJSProperty('open',true);
+    await expect(item.locator('p')).toBeVisible();
+    const label=await summary.locator('.bridge-disclosure-label').boundingBox();
+    const icon=await summary.locator('.bridge-disclosure-icon').boundingBox();
+    expect(icon!.x-(label!.x+label!.width)).toBeGreaterThanOrEqual(12);
+    await expect(summary.locator('svg')).toHaveAttribute('aria-hidden','true');
+    await page.keyboard.press('Space');
+    await expect(item).toHaveJSProperty('open',false);
+    await expect(item.locator('p')).not.toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.locator('.bridge-about').screenshot({path:`test-results/glass-how-${english?'en':'ru'}-${test.info().project.name}.png`});
+    await page.locator('.bridge-faq').screenshot({path:`test-results/glass-faq-${english?'en':'ru'}-${test.info().project.name}.png`});
+  });
+}
+
+for(const width of [320,360,390,430]){
+  test(`dictation to insight and local postcard at ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:844});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await mockBase(page);
+    const story="Я опоздал на поезд и почувствовал облегчение.";
+    await page.addInitScript(text=>{
+      class Speech {
+        onstart?:()=>void;
+        onaudiostart?:()=>void;
+        onresult?:(event:unknown)=>void;
+        onend?:()=>void;
+        start(){this.onstart?.();this.onaudiostart?.();}
+        stop(){this.onresult?.({results:[{isFinal:true,0:{transcript:text}}]});this.onend?.();}
+        abort(){this.onend?.();}
+      }
+      Object.defineProperty(window,"SpeechRecognition",{value:Speech});
+    },story);
+    const example={...answer,reflection:{
+      title:"Когда можно больше не спешить",
+      summary:"Возможно, вам хочется передышки, которую трудно разрешить себе самому. Подсказка здесь — облегчение после опоздания. Когда поезд уже ушёл, можно перестать торопиться без необходимости решать, стоит ли ехать. Похожее чувство бывает, когда кто-то отменяет встречу, от которой вы сами не решались отказаться.",
+      key_connection:"Если легче стало именно в момент, когда вы перестали бежать, дело может быть в усталости от спешки. Если обрадовала отмена поездки, стоит присмотреться к самой цели.",
+      reflection_question:"Что вас больше обрадовало — конец спешки или отмена поездки?",
+      symbols:[{label:"Облегчение",evidence:"почувствовал облегчение"}]
+    }};
+    let complete=false,sends=0;
+    await page.route("**/api/v1/bridge/jobs",route=>{
+      sends++;
+      expect(route.request().postDataJSON().dream.dream_text).toBe(story);
+      return route.fulfill({status:201,json:{job_id:jobId}});
+    });
+    await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot(complete?"completed":"leased",{dream_text:story,result:complete?example:null})}));
+    await page.goto("/bridge");
+    const shot=async(name:string)=>{
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      await page.screenshot({path:`test-results/flow-${width}-${name}-${test.info().project.name}.png`,scale:"css"});
+    };
+    await expect(page.getByRole("checkbox")).toBeEnabled();
+    await expect(page.locator(".primary")).toBeInViewport({ratio:1});
+    await expect(page.locator(".voice-language select")).not.toBeVisible();
+    expect((await page.locator(".brand-moon").boundingBox())!.width).toBeGreaterThanOrEqual(34);
+    const orb=await page.locator(".mic-orb").boundingBox();
+    expect(orb!.x).toBeGreaterThan(width*.66);
+    await expect(page.locator(".mic-orb")).toHaveCSS("animation-name","none");
+    await shot("entry");
+    await page.locator(".mic-button").click();
+    await expect(page.locator(".recording")).toBeEnabled();
+    await expect(page.locator(".mic-wave")).toBeVisible();
+    expect((await page.locator(".recording").boundingBox())!.x).toBeGreaterThan((await page.locator(".voice-controls .text-button").boundingBox())!.x);
+    await shot("voice");
+    await page.locator(".recording").click();
+    await expect(page.locator("#bridge-dream")).toHaveValue(story);
+    await page.getByRole("checkbox").check();
+    await page.locator(".primary").click();
+    await expect(page.locator(".bridge-progress")).toBeVisible();
+    await shot("waiting");
+    complete=true;
+    await expect(page.locator(".bridge-result")).toBeFocused();
+    await expect(page.locator(".bridge-summary")).toBeInViewport();
+    await shot("answer");
+    await page.locator(".dream-print summary").click();
+    const canvas=page.locator(".dream-print canvas");
+    await expect.poll(()=>canvas.evaluate((el:HTMLCanvasElement)=>el.getContext("2d")!.getImageData(0,0,1,1).data[3])).toBe(255);
+    await canvas.screenshot({path:`test-results/print-${width}-${test.info().project.name}.png`,scale:"css"});
+    const downloaded=page.waitForEvent("download");
+    await page.locator(".dream-print button").click();
+    expect((await downloaded).suggestedFilename()).toBe("sonnic.png");
+    expect(sends).toBe(1);
+  });
+}

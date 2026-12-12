@@ -22,13 +22,22 @@ type State = "idle" | "starting" | "listening" | "paused" | "stopping";
 type Completion = "done" | "limitDone";
 const SESSION_LIMIT_MS = 5 * 60 * 1000;
 
-export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }: {
+export function VoiceLanguage({locale,language,disabled,onChange}: {
+  locale: Locale; language: string; disabled: boolean; onChange: (value:string)=>void;
+}) {
+  const t = locale === "ru-RU" ? ru : en;
+  return <label className="voice-language"><span>{t.language}</span><select aria-label={t.language} value={language} disabled={disabled} onChange={e => onChange(e.target.value)}><option value="ru-RU">Русский</option><option value="en-US">English</option><option value="ja-JP">日本語</option><option value="zh-CN">中文</option><option value="es-ES">Español</option><option value="fr-FR">Français</option><option value="de-DE">Deutsch</option><option value="ar-SA">العربية</option></select></label>;
+}
+
+export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, onText, onBusy }: {
+  speechLanguage?: string;
   locale: Locale; uiLocale?: Locale; text: string; disabled: boolean;
   onText: (text: string, recognitionLocale: string) => void; onBusy: (busy: boolean) => void;
 }) {
   const t = (uiLocale ?? locale) === "ru-RU" ? ru : en;
   const [supported, setSupported] = useState<boolean | null>(null);
-  const [language, setLanguage] = useState("ru-RU");
+  const [localLanguage, setLanguage] = useState<string>(uiLocale ?? locale);
+  const language = speechLanguage ?? localLanguage;
   const [state, setState] = useState<State>("idle");
   const [preview, setPreview] = useState("");
   const [status, setStatus] = useState<Completion | "cancelled" | null>(null);
@@ -199,8 +208,25 @@ export function VoiceInput({ locale, uiLocale, text, disabled, onText, onBusy }:
 
   return <div className="voice-input" data-voice-state={state}>
     <div className="voice-controls">
-      {!active ? <button type="button" className="mic-button" disabled={disabled || !supported || Boolean(recovery)} onClick={start} aria-describedby="voice-notice"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>{t.start}</button> : <>{state === "paused" && <button type="button" className="mic-button" onClick={() => requestResume.current?.()}>{t.resume}</button>}<button type="button" className={state === "paused" ? "mic-button" : "mic-button recording"} onClick={stop} disabled={state === "starting" || state === "stopping"}>{t.stop}</button><button type="button" className="text-button" onClick={cancel}>{t.cancel}</button></>}
-      <label className="voice-language">{t.language}<select aria-label={t.language} value={language} disabled={active || disabled} onChange={e => setLanguage(e.target.value)}><option value="ru-RU">Русский</option><option value="en-US">English</option><option value="ja-JP">日本語</option><option value="zh-CN">中文</option><option value="es-ES">Español</option><option value="fr-FR">Français</option><option value="de-DE">Deutsch</option><option value="ar-SA">العربية</option></select></label>
+      {speechLanguage===undefined && <VoiceLanguage locale={uiLocale ?? locale} language={language} disabled={active || disabled} onChange={setLanguage}/>}
+      {!active ? (
+        <button type="button" className="mic-button mic-start" disabled={disabled || !supported || Boolean(recovery)} onClick={start} aria-describedby="voice-notice">
+          <span className="mic-orb" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"/>
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>
+            </svg>
+          </span>
+          <span>{t.start}</span>
+        </button>
+      ) : <>
+        <button type="button" className="text-button" onClick={cancel}>{t.cancel}</button>
+        <button type="button" className={state === "paused" ? "mic-button" : "mic-button recording"} onClick={stop} disabled={state === "starting" || state === "stopping"}>
+          {state === "listening" && <span className="mic-wave" aria-hidden="true"><i/><i/><i/><i/><i/></span>}
+          <span>{t.stop}</span>
+        </button>
+        {state === "paused" && <button type="button" className="mic-button" onClick={() => requestResume.current?.()}>{t.resume}</button>}
+      </>}
     </div>
     <p id="voice-notice" className="field-help">{supported === false ? t.unsupported : t.notice}</p>
     <div role="status" aria-live="polite" className="voice-status">{active ? t[state as Exclude<State,"idle">] : status ? t[status] : ""}</div>
