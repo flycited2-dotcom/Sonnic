@@ -818,3 +818,26 @@ test("only editorial public routes in sitemap, still private during beta",async(
     await page.screenshot({path:`test-results/topic-${width}-${test.info().project.name}.png`,scale:"css"});
   }
 });
+
+test("dictation perimeter keeps moving after five seconds, with a still label",async({page})=>{
+  await mockBase(page);
+  await page.addInitScript(()=>{(window as any).SpeechRecognition=class {};});
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.goto("/bridge");
+  const button=page.locator(".mic-start");
+  await expect(button).toBeEnabled();
+  const track=button.locator(".mic-track"),label=button.locator("span").last();
+  await expect(track).toBeVisible();
+  expect((await track.boundingBox())!.width).toBeGreaterThan((await button.boundingBox())!.width-10);
+  const position=await label.boundingBox();
+  const segment=track.locator("[stroke-dasharray]").first();
+  await expect.poll(()=>segment.evaluate(el=>Number(el.getAnimations()[0]?.currentTime)),{timeout:10000}).toBeGreaterThan(5500);
+  const offset=()=>segment.evaluate(el=>getComputedStyle(el).strokeDashoffset);
+  const previous=await offset();
+  await expect.poll(offset).not.toBe(previous);
+  expect(await label.boundingBox()).toEqual(position);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(track).toBeHidden();
+  await expect(button).toBeEnabled();
+});

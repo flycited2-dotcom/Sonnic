@@ -211,6 +211,12 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       {speechLanguage===undefined && <VoiceLanguage locale={uiLocale ?? locale} language={language} disabled={active || disabled} onChange={setLanguage}/>}
       {!active ? (
         <button type="button" className="mic-button mic-start" disabled={disabled || !supported || Boolean(recovery)} onClick={start} aria-describedby="voice-notice">
+          <svg className="mic-track" width="0" height="0" fill="none" strokeLinecap="round" aria-hidden="true" focusable="false">
+            <rect width="100%" height="100%" rx="17" pathLength="100" stroke="#dac0ff" strokeOpacity=".4" strokeWidth="2"/>
+            <rect width="100%" height="100%" rx="17" pathLength="100" stroke="#e6acff" strokeWidth="3" strokeDasharray="22 28"/>
+            <rect width="100%" height="100%" rx="17" pathLength="100" stroke="#ffe0ff" strokeWidth="3" strokeDasharray="12 38"/>
+            <rect width="100%" height="100%" rx="17" pathLength="100" stroke="white" strokeWidth="3.5" strokeDasharray="4 46"/>
+          </svg>
           <span className="mic-orb" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <rect x="9" y="2" width="6" height="12" rx="3"/>

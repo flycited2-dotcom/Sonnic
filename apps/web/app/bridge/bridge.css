@@ -289,16 +289,21 @@ body:has(.bridge-shell){background-color:#f5f2f7;background-image:radial-gradien
 .bridge-shell .mic-wave i:nth-child(even){height:18px;animation-delay:-.38s}
 .bridge-shell .mic-wave i:nth-child(3){height:25px;animation-delay:-.16s}
 .bridge-shell .mic-wave i:nth-child(4){animation-delay:-.65s}
+/* Keep the label still. The two highlights follow the actual rounded perimeter. */
+.bridge-shell .mic-button .mic-track{display:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  .bridge-shell .mic-start:enabled .mic-track{
+    display:block;position:absolute;inset:2px;overflow:visible;
+    width:calc(100% - 4px);height:calc(100% - 4px);pointer-events:none;
+  }
+  .bridge-shell .mic-start .mic-track rect[stroke-dasharray]{
+    animation:sonnic-dictation-rim 4.8s linear infinite;
+  }
+}
 @media(prefers-reduced-motion:no-preference){
-  .bridge-shell .mic-start:enabled .mic-orb{animation:mic-float 2.4s ease-in-out 2}
-  .bridge-shell .mic-start:enabled .mic-orb::after{animation:sonnic-orbit 2.4s linear 2}
-  .bridge-shell .mic-start:enabled:is(:hover,:focus-visible) .mic-orb::after{animation-iteration-count:infinite}
   .bridge-shell .mic-wave i{animation:voice-wave .8s ease-in-out infinite alternate}
 }
-@keyframes mic-float{
-  0%,100%{transform:perspective(120px) rotateY(-12deg)}
-  50%{transform:perspective(120px) translateZ(9px) rotateY(14deg) translateY(-1px)}
-}
+@keyframes sonnic-dictation-rim{from{stroke-dashoffset:0}to{stroke-dashoffset:100}}
 @keyframes voice-wave{from{transform:scaleY(.38)}to{transform:scaleY(1)}}
 .bridge-shell .bridge-form-options{border:solid #d2c7df;border-width:1px 0;border-radius:0;background:none;margin:10px 0}
 .bridge-shell .bridge-form-options>summary{padding:6px 0}
