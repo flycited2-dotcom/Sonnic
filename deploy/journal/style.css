@@ -1,0 +1,66 @@
+@font-face{font-family:Manrope;src:url(/journal/manrope.ttf) format("truetype");font-display:swap;font-weight:200 800}
+:root{color-scheme:light;--ink:#271e3e;--accent:#5d398b;--muted:#655b78;--line:#ded5e9;--paper:#fbf9fd}
+*{box-sizing:border-box}
+body{margin:0 auto;background:radial-gradient(ellipse at 70% 8%,#f1e8fa,transparent 52rem),var(--paper);color:var(--ink);font:500 18px/1.65 Manrope,system-ui,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:4px;transition:color .3s ease}
+a:hover{color:#912f6a}
+:focus-visible{outline:3px solid #8843ab;outline-offset:4px}
+.skip{position:absolute;left:8px;top:-150px;background:white;padding:12px}
+.skip:focus{top:8px}
+header{margin:24px auto 0;background:#ffffffbc;border:1px solid #fff;backdrop-filter:blur(14px);border-radius:32px;max-width:min(100% - 24px,1080px);padding:8px 24px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+header a{display:inline-flex;text-decoration:none;min-height:44px;align-items:center;font-size:16px;font-weight:600}
+.brand{justify-self:start;font-size:24px;font-weight:700;letter-spacing:-.05em;gap:8px;color:#332152}
+.brand img{width:32px}
+.header-action{font-weight:750;white-space:nowrap;justify-self:center}
+.examples{justify-self:end}
+main,footer{margin:auto;max-width:1128px;padding:0 24px}
+article,.measure{max-width:740px;margin:64px auto}
+h1,h2,h3{font-weight:650;letter-spacing:-.035em;text-wrap:balance;line-height:1.16;margin:0 0 24px}
+h1{font-size:48px}h2{font-size:30px;margin-top:48px}
+p{margin:16px 0;text-wrap:pretty}
+small,.small,time{color:var(--muted);font-size:14px}
+.eyebrow{display:block;color:#674285;font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:12px;margin:0 0 16px}
+.intro{display:grid;grid-template-columns:1.03fr .97fr;gap:48px;align-items:center;margin:64px auto 80px}
+.intro h1{font-size:60px;line-height:1.07;max-width:680px;letter-spacing:-.055em}
+.intro p{max-width:460px;margin:24px 0}
+.intro small{display:block;margin-top:12px}
+.cta{display:inline-flex;justify-content:center;align-items:center;min-height:52px;padding:12px 24px;background:var(--accent);color:white;text-decoration:none;font-size:16px;font-weight:650;border-radius:16px;box-shadow:0 8px 20px #5335771c;transition:background .3s}
+.cta:hover{background:#442672;color:white}
+.sample{background:#fff;border-radius:24px;box-shadow:0 20px 70px #42285f11;overflow:hidden}
+.sample svg{display:block;width:100%;height:auto}
+.sample div{padding:24px 32px 32px}
+.sample p{margin:0;line-height:1.48}
+.sample .eyebrow{margin-bottom:8px}
+.reveal{font-size:36px;margin:64px 0 32px}
+@supports (animation-timeline:view()){@media(prefers-reduced-motion:no-preference){
+ .reveal span{animation:ink .5s cubic-bezier(.22,1,.36,1) both;animation-timeline:view();animation-range:entry var(--start) cover var(--stop)}
+ @keyframes ink{from{opacity:.33}to{opacity:1}}
+}}
+blockquote{margin:32px 0;border-left:3px solid #926bad;padding:4px 0 4px 24px;font-size:20px;line-height:1.6}
+summary{cursor:pointer;min-height:44px;font-weight:650;color:var(--accent);padding:16px 0}
+details,.row{border-bottom:1px solid var(--line)}
+details p{margin-top:0}
+.row{display:block;text-decoration:none;padding:16px 0 20px;font-size:20px;font-weight:650}
+.row small{display:block;margin-bottom:4px;font-weight:500}
+footer{padding-bottom:48px;margin-top:64px;color:var(--muted);font-size:14px}
+footer div{display:flex;flex-wrap:wrap;gap:8px 24px;border-top:1px solid var(--line);padding:24px 0}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:850px){
+.intro{display:flex;flex-direction:column;align-items:stretch;margin:40px auto;gap:32px;max-width:640px}
+.intro h1{font-size:48px}
+.intro p{margin:16px 0 24px}
+.measure,article{margin:40px auto}
+}
+@media(max-width:520px){
+header{margin-top:12px;padding:4px 12px;gap:4px}
+header a{font-size:14px}
+.brand{font-size:20px;gap:4px}
+.brand img{width:24px}
+main,footer{padding-left:20px;padding-right:20px}
+h1,.intro h1{font-size:36px;line-height:1.12}
+h2,.reveal{font-size:24px}
+body{font-size:16px}.sample div{padding:20px}
+.cta{width:100%}
+.row{font-size:18px}
+}
+@media(max-width:370px){header{padding:4px 10px}.brand{font-size:18px;gap:2px}.brand img{width:20px}main,footer{padding-left:16px;padding-right:16px}.intro h1{font-size:30px}}

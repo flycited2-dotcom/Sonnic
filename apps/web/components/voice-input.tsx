@@ -29,10 +29,11 @@ export function VoiceLanguage({locale,language,disabled,onChange}: {
   return <label className="voice-language"><span>{t.language}</span><select aria-label={t.language} value={language} disabled={disabled} onChange={e => onChange(e.target.value)}><option value="ru-RU">Русский</option><option value="en-US">English</option><option value="ja-JP">日本語</option><option value="zh-CN">中文</option><option value="es-ES">Español</option><option value="fr-FR">Français</option><option value="de-DE">Deutsch</option><option value="ar-SA">العربية</option></select></label>;
 }
 
-export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, onText, onBusy }: {
+export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, onText, onBusy, onDraft }: {
   speechLanguage?: string;
   locale: Locale; uiLocale?: Locale; text: string; disabled: boolean;
   onText: (text: string, recognitionLocale: string) => void; onBusy: (busy: boolean) => void;
+  onDraft?: (text:string|null)=>void;
 }) {
   const t = (uiLocale ?? locale) === "ru-RU" ? ru : en;
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -106,6 +107,7 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
   }, []);
 
   function cancel() {
+    onDraft?.(null);
     clearTimers();
     session.current = null;
     const rec = recognition.current;
@@ -142,6 +144,7 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       clearTimers();session.current=null;recognition.current=null;requestStop.current=null;requestResume.current=null;
       if(rec){detach(rec);abort(rec);}
       setState("idle");onBusy(false);setPreview("");
+      onDraft?.(null);
       const merged=[base.trim(),final].filter(Boolean).join("\n");
       // A manual stop may arrive before the provider finalizes its last phrase.
       // Preserve every heard word for explicit review instead of dropping that tail.
@@ -150,6 +153,12 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       if(!code&&merged.length>10000)code="too-long";
       if(code){
         const knownCode=Object.hasOwn(t.errors,code)?code:"unknown";
+        const draft=[base.trim(),heard].filter(Boolean).join("\n");
+        if(onDraft && heard && draft.length<=10000){
+          onText(draft,language);
+          setError(knownCode==="no-speech"?"unfinished-speech":knownCode);
+          return;
+        }
         setError(knownCode);setRecovery(heard);setRecoveryLanguage(language);
         setDiagnostic(`${knownCode}; start=${started}; audio=${audioStarted}; stop=${stopRequested}; rounds=${rounds}; ${Date.now()-beganAt}ms`);
         return;
@@ -180,10 +189,9 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
         clearTimer(startupTimer);
         if(stopRequested){finish();return;}
         if(!roundAudioStarted){finish("ended-early");return;}
-        // Unconfirmed hypotheses remain available for explicit recovery, never
-        // silently promoted to final text or discarded by a reconnect.
-        if(roundHeard.trim()!==roundFinal.trim()){finish("unfinished-speech");return;}
-        completedText=finalText();roundFinal="";roundHeard="";
+        // Preserve the last visible words through browser-imposed pauses.
+        if(!onDraft&&roundHeard.trim()!==roundFinal.trim()){finish("unfinished-speech");return;}
+        completedText=onDraft?heardText():finalText();roundFinal="";roundHeard="";
         detach(rec);recognition.current=null;
         // Mobile recognition services can end even with continuous=true.
         // Never reopen the microphone on a timer: each restart sounds on some
@@ -199,11 +207,23 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       };
       rec.onresult=event=>{
         if(!isRound())return;
-        const results=Array.from(event.results);
+        const results:SpeechResult[]=[];
+        for(const result of Array.from(event.results)){
+          const value=result[0].transcript.trim();
+          if(!value)continue;
+          // A mobile recognizer may emit the same partial phrase several
+          // times before extending it. Keep equal, standalone final phrases.
+          while(onDraft && results.length &&
+            value.startsWith(results[results.length-1][0].transcript.trim()+" ")){
+            results.pop();
+          }
+          results.push(result);
+        }
         if (!results.some(result=>result[0].transcript.trim())) return;
         roundFinal=results.filter(result=>result.isFinal).map(result=>result[0].transcript).join(" ");
         roundHeard=results.map(result=>result[0].transcript).join(" ").trim();
-        setPreview(heardText());
+        if(onDraft)onDraft([base.trim(),heardText()].filter(Boolean).join("\n"));
+        else setPreview(heardText());
         if([base.trim(),heardText()].filter(Boolean).join("\n").length>10000)finish("too-long");
       };
       rec.onerror=event=>{
@@ -219,9 +239,7 @@ export function VoiceInput({ locale, uiLocale, speechLanguage, text, disabled, o
       };
       rec.onend=ended;
       startupTimer=later(()=>{if(isRound())finish("timeout");},20000);
-      // Final phrases avoid mobile providers that return growing hypotheses
-      // as separate final slots; do not remove intentional repeated words.
-      try{rec.lang=language;rec.continuous=true;rec.interimResults=false;rec.start();}
+      try{rec.lang=language;rec.continuous=true;rec.interimResults=Boolean(onDraft);rec.start();}
       catch(err){finish(exceptionCode(err));}
     }
     requestStop.current=()=>requestEnd();

@@ -18,6 +18,7 @@ VERSIONS = {'2025-03-26', '2025-06-18', '2025-11-25'}
 
 
 class Enqueue(Model):
+    personal_consent: Literal['openai-2026-12'] | None = None
     case_id: str | None = Field(default=None, min_length=1, max_length=100)
     dream: DreamInput | None = None
     synthetic: StrictBool = False
@@ -71,7 +72,7 @@ def register_bridge(app, guest):
             return function(*args)
         except BridgeError as error:
             code = str(error)
-            status = 404 if code == 'job_not_found' else 403 if code == 'forbidden' else 429 if code in {'queue_full', 'consent_rate_limited'} else 409
+            status = 404 if code == 'job_not_found' else 403 if code == 'forbidden' else 429 if code in {'queue_full', 'consent_rate_limited', 'rate_limited'} else 409
             raise HTTPException(status, code) from None
 
     @router.get('/api/v1/bridge/config')
@@ -99,6 +100,9 @@ def register_bridge(app, guest):
         if settings.enabled and queue().availability(settings.worker_subject) not in {'ready', 'busy'}:
             raise HTTPException(503, 'worker_unavailable')
         if body.dream is not None:
+            if settings.enabled and settings.allow_personal and settings.transport == 'openai_api':
+                if body.synthetic or body.personal_consent != 'openai-2026-12':
+                    raise HTTPException(409, 'provider_changed')
             if settings.enabled and not settings.allow_personal and not body.synthetic:
                 raise HTTPException(403, 'synthetic_input_required')
             job_id = call(queue()._enqueue, actor(sid), 'synthetic-input' if body.synthetic else 'personal-input',
@@ -112,8 +116,8 @@ def register_bridge(app, guest):
         return call(queue().snapshot_for_site, actor(sid), job_id)
 
     @router.post('/api/v1/bridge/jobs/{job_id}/checkout')
-    def start_checkout(job_id: UUID, sid=Depends(guest)):
-        return call(checkout, queue(), actor(sid), job_id, oauth().settings.origin)
+    def start_checkout(job_id: UUID, method: Literal['checkout', 'sbp'] = 'checkout', sid=Depends(guest)):
+        return call(checkout, queue(), actor(sid), job_id, oauth().settings.origin, None, method)
 
     @router.post('/api/v1/bridge/payments/notification')
     def payment_notification(body: dict):

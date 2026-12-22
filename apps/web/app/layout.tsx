@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 // dreams here, and session recording must never capture that text. The gateway
 // CSP (apps/bridge/gateway.py) allows mc.yandex.ru for exactly this script.
 const METRIKA_ID = 114113725;
-const METRIKA_SNIPPET = `if (location.hostname==="sonrazbor.ru" && location.pathname==="/bridge" && (!location.search || /^\\?utm_source=(vk|ok|dzen|rutube|direct|library)$/.test(location.search)) && !location.hash) {
+const METRIKA_SNIPPET = `if (location.hostname==="sonrazbor.ru" && location.pathname==="/bridge" && (!location.search || /^\\?utm_source=(vk|ok|dzen|rutube|telegram|youtube|max|pinterest|tiktok|instagram|facebook|direct|home|library)$/.test(location.search)) && !location.hash && !document.referrer.includes("job=")) {
 (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
 m[i].l=1*new Date();
 for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}

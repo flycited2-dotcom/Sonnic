@@ -1,4 +1,8 @@
-# Current domain deployment — updated 2026-10-01
+# Deployment on 2026-12-22
+
+See the [release notes and checks](../docs/SONRAZBOR_20261222.md) before updating the service. The API and remote OpenAI worker must use matching instructions, knowledge files and budget settings. The historical instructions below predate the personal input pilot.
+
+# Historical domain deployment — updated 2026-10-01
 
 Primary site: https://sonrazbor.ru/bridge . The Cyrillic domain
 https://сонразбор.рф/bridge and both new `www` names redirect with HTTP 308 to

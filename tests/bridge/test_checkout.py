@@ -36,6 +36,22 @@ def bank(ref, **changes):
     return httpx.Response(200, json={**data, **changes})
 
 
+def test_sbp_choice_survives_lost_creation(job):
+    queue, jid = job
+    requests = []
+    def handle(req):
+        requests.append((req.headers["Idempotence-Key"],json.loads(req.content)))
+        if len(requests)==1:
+            raise httpx.ReadTimeout("lost")
+        return bank(requests[-1][0])
+    transport = httpx.MockTransport(handle)
+    with pytest.raises(BridgeError, match="payment_unverified"):
+        checkout(queue,SITE,jid,ORIGIN,transport,method="sbp")
+    checkout(queue,SITE,jid,ORIGIN,transport)
+    assert requests[0]==requests[1]
+    assert requests[0][1]["payment_method_data"]=={"type":"sbp"}
+
+
 def test_one_order_owner_only_and_refund(job):
     queue, jid = job
     assert "Private" not in str(queue.snapshot_for_site(SITE, jid))

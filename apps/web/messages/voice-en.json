@@ -23,7 +23,7 @@
     "too-long": "The recognized text exceeds 10,000 characters. Your original text is unchanged; try a shorter recording.",
     "unknown": "Could not start recognition. You can type your dream instead.",
     "ended-early": "The browser ended recognition before returning text. It gave no reason; this does not mean you were silent. Your draft is preserved.",
-    "unfinished-speech": "The last phrase was not finalized. All received text is preserved below; review it before adding it."
+    "unfinished-speech": "The last phrase may be incomplete. Check your text."
   },
   "recovery": "Text received before recognition stopped",
   "recoveryHint": "This may be an unfinished phrase. Edit it before inserting; the combined limit is 10,000 characters.",
@@ -35,5 +35,5 @@
   "diagnostic": "Stop details",
   "limitDone": "The 5-minute recording limit was reached and the text was added. Review it; you can record more if you wish.",
   "resume": "Resume dictation",
-  "paused": "Dictation paused: your browser turned off the microphone. Your text is kept. Press “Resume dictation” or “Stop and insert”."
+  "paused": "Dictation paused. Your browser switched off the microphone. Tap “Resume dictation” when ready."
 }

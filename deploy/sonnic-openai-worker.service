@@ -1,0 +1,29 @@
+[Unit]
+Description=Sonnic remote OpenAI API worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=sonnic-openai
+Group=sonnic-openai
+WorkingDirectory=/opt/sonnic-worker
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=SONNIC_WORKER_STATE=/var/lib/sonnic-openai
+EnvironmentFile=/opt/sonnic/secrets/openai.env
+ExecStart=/opt/sonnic-worker/.venv/bin/python -m apps.bridge.remote_worker
+StateDirectory=sonnic-openai
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=256M
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/sonnic-openai
+
+[Install]
+WantedBy=multi-user.target

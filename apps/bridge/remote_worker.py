@@ -125,7 +125,9 @@ async def run(once=False):
     queue = RemoteQueue(os.environ['SONNIC_WORKER_SERVER'], os.environ[token_name])
     journal = Journal(Path(os.getenv('SONNIC_WORKER_STATE', '/var/lib/sonnic-openai' if transport == 'openai_api' else '/var/lib/sonnic-xai')))
     worker = APIWorker(queue, provider, journal,
-                       ledger=RemoteLedger(queue, settings), allow_personal=False)
+                       ledger=RemoteLedger(queue, settings),
+                       allow_personal=(transport == 'openai_api' and
+                                       os.getenv('SONNIC_WORKER_ALLOW_PERSONAL') == 'true'))
     try:
         with single_instance(journal.folder):
             while True:

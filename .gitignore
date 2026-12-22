@@ -28,3 +28,8 @@ playwright-report/
 /output/launch/avatar/
 /output/launch/sonnic-host.png
 /deploy/journal/*.md
+
+# Keep unpublished editorial data, internal launch notes and local analytics out of commits.
+/packages/knowledge/*.ru.json
+/docs/RELEASE_20261222.md
+/output/audit-*/

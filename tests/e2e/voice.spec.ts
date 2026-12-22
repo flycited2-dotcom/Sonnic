@@ -115,15 +115,40 @@ test("speech: end before audio reports disconnect, preserves draft and never res
   expect(await page.evaluate(()=>(window as unknown as {speechInstances:unknown[]}).speechInstances.length)).toBe(1);
 });
 
-test("bridge speech: do not request growing partial hypotheses from the provider", async ({ page }) => {
+test("bridge speech: growing interim phrases appear only once in the main field", async ({ page }) => {
   await installSpeechDouble(page);
   await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{cases:[],automatic_dispatch:true,chatgpt_connected:true,synthetic_only:true,worker_state:"ready"}}));
   await page.goto("/bridge");
   await page.getByLabel("Ваш сон",{exact:true}).fill("Мой черновик.");
   await page.getByRole("button",{name:"Наговорить сон"}).click();
   await page.evaluate(() => (window as unknown as {speech:{phraseProgress:()=>void}}).speech.phraseProgress());
+  await expect(page.locator("#bridge-dream")).toHaveValue("Мой черновик.\nеду на чёрной машине по бескрайним просторам");
+  await expect(page.locator(".voice-preview")).toHaveCount(0);
   await page.getByRole("button",{name:"Остановить и вставить"}).click();
   await expect(page.getByLabel("Ваш сон",{exact:true})).toHaveValue("Мой черновик.\nеду на чёрной машине по бескрайним просторам");
+});
+
+test("bridge speech: a browser pause preserves the visible draft until explicit resume or cancel",async({page})=>{
+  await installSpeechDouble(page);
+  await page.route("**/api/v1/bridge/config",route=>route.fulfill({json:{cases:[],automatic_dispatch:true,synthetic_only:false,worker_state:"ready"}}));
+  await page.goto("/bridge");
+  await page.clock.install();
+  const field=page.locator("#bridge-dream");
+  await expect(field).toHaveAttribute("placeholder",/Напечатайте текст своего сна/);
+  await field.fill("Черновик.");
+  await page.getByRole("button",{name:"Наговорить сон"}).click();
+  await page.evaluate(()=>(window as any).speech.emit("Я иду",false));
+  await expect(field).toHaveValue("Черновик.\nЯ иду");
+  await page.evaluate(()=>{const s=(window as any).speech;s.emit("Я иду по саду.",true);s.onend()});
+  await page.clock.fastForward(15000);
+  await expect(field).toHaveValue("Черновик.\nЯ иду по саду.");
+  expect(await page.evaluate(()=>(window as any).speechInstances.length)).toBe(1);
+  await page.getByRole("button",{name:"Продолжить диктовку"}).click();
+  await page.evaluate(()=>(window as any).speech.emit("Вижу дом.",true));
+  await expect(field).toHaveValue("Черновик.\nЯ иду по саду. Вижу дом.");
+  await expect(page.locator(".voice-preview")).toHaveCount(0);
+  await page.getByRole("button",{name:"Отменить запись"}).click();
+  await expect(field).toHaveValue("Черновик.");
 });
 
 test("speech: cumulative result events and repeated callbacks insert each slot once", async ({ page }) => {
@@ -353,7 +378,7 @@ for(const ending of ['end','no-speech'])test(`speech: manual ${ending} keeps an 
   await page.getByRole('button',{name:'Остановить и вставить'}).click();
   await expect(page.locator('#dream')).toHaveValue('Черновик.');
   await expect(page.getByLabel('Текст, полученный до остановки')).toHaveValue('У реки был дом. За домом ещё');
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('Последняя фраза не завершена');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Последняя фраза могла распознаться не полностью. Проверьте текст.');
   expect(await page.evaluate(()=>sessionStorage.getItem('sonnic.test.speechStarts'))).toBe('2');
 });
 

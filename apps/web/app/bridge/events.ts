@@ -12,7 +12,7 @@ export function track(event:Goal) {
 export function attribution(){
   const url=new URL(location.href);
   const source=url.searchParams.get("utm_source");
-  if(!source || !["vk","ok","dzen","rutube","direct","library"].includes(source))return {};
+  if(url.hash || url.search !== "?utm_source="+source || !source || !["vk","ok","dzen","rutube","telegram","youtube","max","pinterest","tiktok","instagram","facebook","direct","home","library"].includes(source))return {};
   return {source,campaign:"pilot"};
 }
 

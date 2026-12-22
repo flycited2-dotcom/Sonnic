@@ -1,8 +1,9 @@
 import {useEffect,useState} from "react";
 import {track} from "./events";
+import {ReadingDetails, type Deep} from "./full-reading";
 
 export type Reading = {title:string;summary:string;key_connection:string;reflection_question:string;symbols:{label:string;evidence:string}[]};
-type Item={key:string;date:number;reading:Reading;story:string};
+type Item={key:string;date:number;reading:Reading;story:string;deep?:Deep};
 const prefix="sonnic.journal.v1.";
 function readJournal(){
   const items:Item[]=[];
@@ -12,7 +13,8 @@ function readJournal(){
       const r=data?.reading;
       if(Number.isFinite(data?.date) && [data?.story,r?.title,r?.summary,r?.key_connection,r?.reflection_question].every(x=>typeof x==="string")
           && Array.isArray(r?.symbols)&&r.symbols.every((s:{label:string})=>typeof s?.label==="string"))
-        items.push({...data,key});
+        items.push({...data,key,deep:[data.deep?.connection,data.deep?.alternative,data.deep?.practice]
+          .every(x=>typeof x==="string")?data.deep:undefined});
     }catch{ /* A broken record must not block other entries. */ }
   }
   return items.sort((a,b)=>b.date-a.date);
@@ -32,7 +34,7 @@ function reminder(){
   link.download="sonnic.ics";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
-export function Journal({ru,id,reading,story}:{ru:boolean;id:string|null;reading?:Reading|null;story?:string|null}){
+export function Journal({ru,id,reading,story,deep}:{ru:boolean;id:string|null;reading?:Reading|null;story?:string|null;deep?:Deep}){
   const [items,setItems]=useState<Item[]>([]);
   const [failed,setFailed]=useState(false);
   const [remove,setRemove]=useState("");
@@ -46,7 +48,7 @@ export function Journal({ru,id,reading,story}:{ru:boolean;id:string|null;reading
   function save(){
     if(!reading||!id||saved)return;
     try{
-      localStorage.setItem(prefix+id,JSON.stringify({date:Date.now(),story:story??"",reading}));
+      localStorage.setItem(prefix+id,JSON.stringify({date:Date.now(),story:story??"",reading,deep}));
       setItems(readJournal());setFailed(false);track("save");
     }catch{setFailed(true);}
   }
@@ -75,6 +77,7 @@ export function Journal({ru,id,reading,story}:{ru:boolean;id:string|null;reading
       <button className="text-button" onClick={reminder}>{ru?"Скачать напоминание для календаря на 7 дней, 08:00":"Download a calendar reminder for 7 days at 8 am"}</button>
       {items.map(i=><details key={i.key}><summary><small>{new Date(i.date).toLocaleDateString(ru?"ru":"en")}</small> · {i.reading.title}</summary>
         <p>{i.story}</p><p><strong>{i.reading.summary}</strong></p><p>{i.reading.key_connection}</p><p>{i.reading.reflection_question}</p>
+        {i.deep&&<ReadingDetails text={i.deep} ru={ru} brief={i.reading.key_connection}/>}
         {remove===i.key?<><button className="secondary danger" onClick={()=>forget(i.key)}>{ru?"Подтвердить удаление":"Confirm removal"}</button>
         <button className="text-button" onClick={()=>setRemove("")}>{ru?"Отмена":"Cancel"}</button></>:<button className="text-button" onClick={()=>setRemove(i.key)}>{ru?"Удалить из дневника":"Remove from journal"}</button>}
       </details>)}

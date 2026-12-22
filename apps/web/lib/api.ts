@@ -13,7 +13,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch { throw new ApiError("connection_failed"); }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new ApiError(typeof error.detail === "string" ? error.detail : "connection_failed");
+    throw new ApiError(response.status===429 ? "rate_limited" : typeof error.detail === "string" ? error.detail : "connection_failed");
   }
   if (response.status === 204) return undefined as T;
   return response.json();

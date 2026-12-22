@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Example, Feedback, Journal, type Reading as Reflection } from "./journal";
 import { attribution, track, shown } from "./events";
 import { FullReading, type Offer } from "./full-reading";
@@ -51,6 +51,37 @@ function Card({value,copy}: {value: Result; copy: ResultCopy}) {
   </article>;
 }
 
+const ESTIMATE_SECONDS=40;
+function rememberStart(id:string){
+  try{sessionStorage.setItem("sonnic.bridge.wait",JSON.stringify([id,Date.now()]));}catch{}
+}
+function WaitEstimate({id,ru}:{id:string;ru:boolean}){
+  const [seconds,setSeconds]=useState(ESTIMATE_SECONDS);
+  useEffect(()=>{
+    let start=Date.now();
+    try{
+      const saved=JSON.parse(sessionStorage.getItem("sonnic.bridge.wait")??"null");
+      if(saved?.[0]===id&&Number.isFinite(saved[1])&&saved[1]<=start)start=saved[1];
+      else rememberStart(id);
+    }catch{}
+    function tick(){
+      const elapsed=Math.max(0,Math.floor((Date.now()-start)/1000));
+      setSeconds(Math.max(0,ESTIMATE_SECONDS-elapsed));
+      if(elapsed>=ESTIMATE_SECONDS)clearInterval(timer);
+    }
+    const timer=setInterval(tick,1000);
+    tick();
+    document.addEventListener("visibilitychange",tick);
+    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",tick);};
+  },[id]);
+  return <div className="wait-estimate">
+    {seconds>0?<><span>{ru?"До ответа примерно":"Estimated time left"}</span>
+      <strong role="timer" aria-live="off">0:{String(seconds).padStart(2,"0")}</strong>
+      <progress value={ESTIMATE_SECONDS-seconds} max={ESTIMATE_SECONDS} aria-hidden="true"/>
+    </>:<span role="status">{ru?"Нужно чуть больше времени. Ответ появится здесь автоматически.":"Taking a little longer. Your reading will appear here automatically."}</span>}
+  </div>;
+}
+
 export default function BridgePage() {
   const [uiLocale,setUiLocale]=useState<UiLocale>("ru");
   const [localeLoaded,setLocaleLoaded]=useState(false);
@@ -61,6 +92,13 @@ export default function BridgePage() {
   const t={...base,...copy,states:{...base.states,...copy?.states},errors:{...base.errors,...copy?.errors}};
   const processorConnected=provider!==null&&config?.processor_connected===true;
   const [dreamText,setDreamText]=useState("");
+  const [spokenDraft,setSpokenDraft]=useState<string|null>(null);
+  const visibleStory=spokenDraft??dreamText;
+  useEffect(()=>{
+    if(spokenDraft===null)return;
+    const field=document.querySelector<HTMLTextAreaElement>("#bridge-dream");
+    if(field)field.scrollTop=field.scrollHeight;
+  },[spokenDraft]);
   const [wakeEmotion,setWakeEmotion]=useState("");
   const [locale,setLocale]=useState<Locale>("ru-RU");
   const [speechOverride,setSpeechOverride]=useState<string|null>(null);
@@ -81,10 +119,22 @@ export default function BridgePage() {
   const generation=useRef(0), operation=useRef(false);
   const consentScope=useRef<string|null>(null);
 
+  // The server-rendered fields may already contain a paste before React attaches.
+  // Leave their live values in the DOM until the first client commit adopts them.
+  const adoptStory=useCallback((el:HTMLTextAreaElement|null)=>{
+    if(el?.value) setDreamText(el.value);
+  },[]);
+  const adoptEmotion=useCallback((el:HTMLInputElement|null)=>{
+    if(el?.value) setWakeEmotion(el.value);
+  },[]);
   const started=useRef(false);
   function startInput(){
     if(!started.current){started.current=true;track("start");}
   }
+  useEffect(()=>{
+    // A paste into the server-rendered field may predate the change handler.
+    if(config && dreamText.trim())startInput();
+  },[config,dreamText]);
   useEffect(()=>{
     if(snapshot?.result?.reflection && snapshot.job_id===jobId)shown(snapshot.job_id);
   },[snapshot,jobId]);
@@ -139,7 +189,7 @@ export default function BridgePage() {
     void poll(); return()=>{stopped=true;clearTimeout(timer);};
   },[jobId,revision,busy,unavailable]);
 
-  function insertExample(){const wanted=uiLocale==="ru"?"ru-RU":"en-US";const sample=config?.cases.find(item=>item.locale===wanted)||config?.cases[0];if(sample){setDreamText(sample.dream_text);setLocale(sample.locale);setRecognitionLocale(null);requestKey.current=null;}}
+  function insertExample(){if(dreamText.trim()||document.querySelector<HTMLTextAreaElement>("#bridge-dream")?.value.trim())return;const wanted=uiLocale==="ru"?"ru-RU":"en-US";const sample=config?.cases.find(item=>item.locale===wanted)||config?.cases[0];if(sample){setDreamText(sample.dream_text);setLocale(sample.locale);setRecognitionLocale(null);requestKey.current=null;}}
   async function create(){
     const clean=dreamText.trim();
     if(operation.current||voiceBusy||clean.length<20||clean.length>10000||!consent||configError||!processorConnected)return;
@@ -148,8 +198,8 @@ export default function BridgePage() {
       await api("/sessions/guest",{method:"POST",body:JSON.stringify({locale,attribution:attribution()})});
       const fingerprint=JSON.stringify([clean,wakeEmotion.trim(),locale,recognitionLocale]);
       if(requestKey.current?.fingerprint!==fingerprint) requestKey.current={fingerprint,key:crypto.randomUUID()};
-      const job=await api<{job_id:string}>("/bridge/jobs",{method:"POST",headers:{"Idempotency-Key":requestKey.current.key},body:JSON.stringify({synthetic:config?.synthetic_only===true,expected_processing_provider:config?.processing_provider,expected_processing_transport:config?.processing_transport,dream:{dream_text:clean,wake_emotion:wakeEmotion.trim(),locale,content_language:recognitionLocale?.split("-")[0] ?? (locale==="ru-RU"?"ru":"en"),recognition_locale:recognitionLocale}})});
-      track("submit");setJobId(job.job_id);setSnapshot(null);setUnavailable(false);
+      const job=await api<{job_id:string}>("/bridge/jobs",{method:"POST",headers:{"Idempotency-Key":requestKey.current.key},body:JSON.stringify({personal_consent:provider==="openai"&&config?.personal_input_enabled&&!config.synthetic_only&&consent?"openai-2026-12":undefined,synthetic:config?.synthetic_only===true,expected_processing_provider:config?.processing_provider,expected_processing_transport:config?.processing_transport,dream:{dream_text:clean,wake_emotion:wakeEmotion.trim(),locale,content_language:recognitionLocale?.split("-")[0] ?? (locale==="ru-RU"?"ru":"en"),recognition_locale:recognitionLocale}})});
+      rememberStart(job.job_id);track("submit");setJobId(job.job_id);setSnapshot(null);setUnavailable(false);
       try{sessionStorage.setItem("sonnic.bridge.job",job.job_id);window.history.replaceState(null,"","/bridge");}catch{}
     }catch(value){fail(value);}finally{operation.current=false;setBusy(false);}
   }
@@ -160,10 +210,11 @@ export default function BridgePage() {
     try{
       const path=name==="delete"?`/bridge/jobs/${jobId}`:`/bridge/jobs/${jobId}/retry`;
       const next=await api<Snapshot>(path,{method:name==="delete"?"DELETE":"POST"});
+      if(name==="retry")rememberStart(jobId);
       setSnapshot(next);
       if(name==="delete"){
         setDeletedNotice(true);
-        try{sessionStorage.removeItem("sonnic.bridge.job");sessionStorage.removeItem(`sonnic.bridge.claim.${jobId}`);window.history.replaceState(null,"","/bridge");}catch{}
+        try{sessionStorage.removeItem("sonnic.bridge.job");sessionStorage.removeItem("sonnic.bridge.wait");sessionStorage.removeItem(`sonnic.bridge.claim.${jobId}`);window.history.replaceState(null,"","/bridge");}catch{}
       }else setRevision(value=>value+1);
     }catch(value){
       const code=value instanceof ApiError?value.code:"unknown";
@@ -172,10 +223,10 @@ export default function BridgePage() {
     }finally{operation.current=false;setBusy(false);}
   }
   function refresh(){generation.current++;setErrorCode("");setRevision(value=>value+1);}
-  function reset(){started.current=false;generation.current++;setJobId(null);setSnapshot(null);setUnavailable(false);requestKey.current=null;setErrorCode("");setActionErrorCode("");setDeletedNotice(false);setConsent(false);setDreamText("");setWakeEmotion("");setRecognitionLocale(null);try{sessionStorage.removeItem("sonnic.bridge.job");window.history.replaceState(null,"","/bridge");}catch{}}
+  function reset(){started.current=false;generation.current++;setJobId(null);setSnapshot(null);setUnavailable(false);requestKey.current=null;setErrorCode("");setActionErrorCode("");setDeletedNotice(false);setConsent(false);setDreamText("");setWakeEmotion("");setRecognitionLocale(null);try{sessionStorage.removeItem("sonnic.bridge.job");sessionStorage.removeItem("sonnic.bridge.wait");window.history.replaceState(null,"","/bridge");}catch{}}
 
   const uiVoiceLocale:Locale=uiLocale==="ru"?"ru-RU":"en-US";
-  const cleanLength=dreamText.trim().length;
+  const cleanLength=visibleStory.trim().length;
   const submitBlocked=busy||voiceBusy||configError||!processorConnected||cleanLength<20||cleanLength>10000||!consent;
   const submitHelp=busy?t.saving:voiceBusy?t.submitRecording:
     configError?t.configError:!config?t.submitChecking:!processorConnected?t.submitUnavailable:
@@ -188,17 +239,17 @@ export default function BridgePage() {
   return <div className="site-shell bridge-shell">
     <a className="bridge-skip" href="#bridge-main">{t.skip}</a>
     <header className="header">
-      <a className="brand" href="/bridge" aria-label={t.homeAria}><svg className="brand-moon" aria-hidden="true" viewBox="0 0 48 48">
-        <defs><linearGradient id="lunar-light" x2="0.8" y2="1">
+      <a className="brand" href="/" aria-label={t.homeAria}><svg className="brand-moon" aria-hidden="true" viewBox="0 0 48 48">
+        <defs><linearGradient id="brand-light" x2="0.8" y2="1">
           <stop stopColor="#9565cb"/><stop offset="1" stopColor="#412366"/>
         </linearGradient></defs>
-        <path fill="url(#lunar-light)" d="M29 3a21 21 0 1 0 15 29A18 18 0 0 1 29 3Z"/>
+        <path fill="url(#brand-light)" d="M29 3a21 21 0 1 0 15 29A18 18 0 0 1 29 3Z"/>
         <path fill="#fff" opacity=".46" d="M7 25Q6 10 23 5Q10 10 7 25"/>
         <path fill="#a24e81" d="M34 7Q35 16 43 17Q35 18 34 27Q33 18 25 17Q33 16 34 7"/>
         <circle cx="43" cy="7" r="2" fill="#7951a0"/>
       </svg>sonnic.</a>
       <nav aria-label={t.navigationAria}>
-        <a href="#how-it-works" onClick={()=>{if(completedHelpRef.current)completedHelpRef.current.open=true;}}>{t.howLink}</a><span>{t.beta}</span>
+        <a href="#how-it-works" onClick={()=>{if(completedHelpRef.current)completedHelpRef.current.open=true;}}>{t.howLink}</a><span><a href="/sny" target="_blank" rel="noreferrer">{t.beta}</a></span>
         <button type="button" className="bridge-language" disabled={voiceBusy} aria-label={t.switchLanguage} onClick={()=>{const next=uiLocale==="ru"?"en":"ru";setUiLocale(next);setSpeechOverride(null);setLocale(next==="ru"?"ru-RU":"en-US");requestKey.current=null;}}>{uiLocale==="ru"?"EN":"RU"}</button>
       </nav>
     </header>
@@ -210,29 +261,36 @@ export default function BridgePage() {
       {!jobId?<div className="bridge-entry-grid">
         <aside className="bridge-intro"><p className="eyebrow">{t.introEyebrow}</p><h2>{t.introTitle}<br/><em>{t.introTitleEmphasis}</em></h2><p>{t.introBody}</p><div className="bridge-moon" aria-hidden="true">☾<span>✦</span></div><p className="field-help">{t.introHelp}</p></aside>
         <section className="input-card"><h1>{t.formTitle}</h1>
-          <div className="bridge-field-head"><span>{t.bannerTitle}</span><button type="button" className="text-button" disabled={busy||voiceBusy||!config} onClick={insertExample}>{t.example}</button></div>
-          <textarea id="bridge-dream" aria-label={t.dreamLabel} value={dreamText} rows={4} maxLength={10000} aria-describedby="bridge-limit" placeholder={t.dreamPlaceholder} readOnly={busy||voiceBusy} onChange={event=>{if(event.target.value.trim())startInput();setDreamText(event.target.value);requestKey.current=null;}}/>
+          <div className="bridge-field-head"><span>{t.bannerTitle}</span><button type="button" className="text-button" disabled={busy||voiceBusy||!config||Boolean(cleanLength)} onClick={insertExample}>{t.example}</button></div>
+          <textarea id="bridge-dream" aria-label={t.dreamLabel} ref={adoptStory} value={visibleStory} rows={4} maxLength={10000} aria-describedby="bridge-limit" placeholder={t.dreamPlaceholder} readOnly={busy||voiceBusy} onChange={event=>{if(event.target.value.trim())startInput();setDreamText(event.target.value);requestKey.current=null;}}/>
           <div id="bridge-limit" className="field-help bridge-counter">{t.limit} <span>{cleanLength} / 10 000</span></div>
-          <VoiceInput speechLanguage={speechOverride ?? uiVoiceLocale} locale={locale} uiLocale={uiVoiceLocale} text={dreamText} disabled={busy} onBusy={value=>{if(value){startInput();track("mic");}setVoiceBusy(value);}} onText={(text,language)=>{track("voice_done");setDreamText(text);setRecognitionLocale(language);requestKey.current=null;}}/>
+          <VoiceInput onDraft={setSpokenDraft} speechLanguage={speechOverride ?? uiVoiceLocale} locale={locale} uiLocale={uiVoiceLocale} text={dreamText} disabled={busy} onBusy={value=>{if(value){startInput();track("mic");}setVoiceBusy(value);}} onText={(text,language)=>{track("voice_done");setDreamText(text);setRecognitionLocale(language);requestKey.current=null;}}/>
           <details className="bridge-form-options"><summary><DisclosureLabel>{t.formOptions}</DisclosureLabel></summary><div className="bridge-option-fields">
-          <label htmlFor="bridge-emotion">{t.emotionLabel} <small>{t.optional}</small></label><input id="bridge-emotion" value={wakeEmotion} maxLength={120} placeholder={t.emotionPlaceholder} disabled={busy} onChange={event=>{setWakeEmotion(event.target.value);requestKey.current=null;}}/>
+          <label htmlFor="bridge-emotion">{t.emotionLabel} <small>{t.optional}</small></label><input id="bridge-emotion" ref={adoptEmotion} value={wakeEmotion} maxLength={120} placeholder={t.emotionPlaceholder} disabled={busy} onChange={event=>{setWakeEmotion(event.target.value);requestKey.current=null;}}/>
           <VoiceLanguage locale={uiVoiceLocale} language={speechOverride ?? uiVoiceLocale} disabled={busy||voiceBusy} onChange={setSpeechOverride}/>
           <label htmlFor="bridge-locale">{t.resultLanguage}</label><select id="bridge-locale" value={locale} disabled={busy||voiceBusy} onChange={event=>{setLocale(event.target.value as Locale);requestKey.current=null;}}><option value="ru-RU">{t.russian}</option><option value="en-US">{t.english}</option></select>
           </div></details>
-          <label className="check-label privacy-check"><input type="checkbox" checked={consent} disabled={busy||configError||provider===null} onChange={event=>setConsent(event.target.checked)}/><span>{provider!==null&&config?.synthetic_only?t.syntheticConsent:""}{t.consent}</span></label>
+          <label className="check-label privacy-check"><input type="checkbox" checked={consent} disabled={busy||configError||provider===null} onChange={event=>setConsent(event.target.checked)}/><span>{provider!==null&&config?.synthetic_only?t.syntheticConsent:""}{provider==="openai"&&config?.personal_input_enabled&&!config.synthetic_only?(uiLocale==="ru"?"Согласен на передачу текста внешнему сервису для автоматического разбора сна.":"I agree to send the text to an external service for an automated reading."):t.consent}</span></label>
           <p id="bridge-submit-help" className={submitBlocked?"field-help":"bridge-sr"} role="status">{submitHelp}</p>
           {errorCode&&<p id="bridge-submit-error" className="error" role="alert">{lookup(t.errors,errorCode,t.errorFallback)}</p>}
           <button className="primary" aria-describedby={`bridge-submit-help${errorCode?" bridge-submit-error":""}`} disabled={submitBlocked} onClick={()=>void create()}>{busy?t.saving:t.submit}</button>
-          <details className="bridge-privacy-details"><summary><DisclosureLabel>{t.privacySummary}</DisclosureLabel></summary><p>{t.privacyDetails}</p></details>
+          <details className="bridge-privacy-details"><summary><DisclosureLabel>{t.privacySummary}</DisclosureLabel></summary><p>{t.privacyDetails}</p><a href="/info" target="_blank" rel="noreferrer">{uiLocale==="ru"?"Условия и обработка данных":"Terms and data (Russian)"}</a></details>
           <Example ru={uiLocale==="ru"}/>
           <Journal ru={uiLocale==="ru"} id={null}/>
         </section>
       </div>:<>
         {snapshot?.result&&<section ref={resultRef} tabIndex={-1} className="bridge-result" aria-label={t.resultRegion}><h1>{t.resultTitle}</h1><Card value={snapshot.result} copy={t}/>
-          {snapshot.result.offer&&<FullReading key={snapshot.job_id} id={snapshot.job_id} offer={snapshot.result.offer} ru={uiLocale==="ru"} refresh={refresh}/>}
+          {snapshot.result.outcome==="needs_context"&&snapshot.dream_text&&
+            <button type="button" className="secondary" onClick={()=>{
+              const previous=snapshot.dream_text;
+              reset();
+              setDreamText(previous||"");
+              requestAnimationFrame(()=>{const el=document.querySelector<HTMLTextAreaElement>("#bridge-dream");el?.focus();el?.setSelectionRange(el.value.length,el.value.length);});
+            }}>{uiLocale==="ru"?"Дополнить рассказ":"Add a detail"}</button>}
+          {snapshot.result.offer&&<FullReading key={snapshot.job_id} id={snapshot.job_id} offer={snapshot.result.offer} brief={snapshot.result.reflection?.key_connection??""} ru={uiLocale==="ru"} refresh={refresh}/>}
           {snapshot.result.reflection&&<>
             <Feedback key={snapshot.job_id} id={snapshot.job_id} ru={uiLocale==="ru"}/>
-            <Journal ru={uiLocale==="ru"} id={snapshot.job_id} story={snapshot.dream_text} reading={snapshot.result.reflection}/>
+            <Journal ru={uiLocale==="ru"} id={snapshot.job_id} story={snapshot.dream_text} reading={snapshot.result.reflection} deep={snapshot.result.offer?.reading}/>
           </>}<p className="field-help">{t.resultDisclaimer}</p></section>}
         <section ref={flowRef} tabIndex={-1} className={`input-card bridge-job-card${hasResult?" is-complete":""}`} aria-label={t.requestRegion}>
           {!hasResult&&<>
@@ -240,8 +298,8 @@ export default function BridgePage() {
             <h1 aria-live="polite">{unavailable?t.unavailableTitle:snapshot?lookup(t.states,snapshot.state,snapshot.state):errorCode?t.statusLoadFailed:t.statusLoading}</h1>
             {snapshot?.error&&<p className="error" role="status">{lookup(t.errors,snapshot.error,t.snapshotErrorFallback)}</p>}
             {snapshot&&["queued","leased"].includes(snapshot.state)&&<ol className="bridge-progress" aria-label={t.progressAria}>{t.progressLabels.map((label,index)=><li key={label} aria-current={index===(snapshot.state==="queued"?0:1)?"step":undefined}><span aria-hidden="true">{index+1}</span>{label}</li>)}</ol>}
-            {snapshot?.state==="queued"&&<p>{t.queuedBody}</p>}
-            {snapshot?.state==="leased"&&<p>{t.leasedBody}</p>}
+            {!errorCode&&snapshot&&["queued","leased"].includes(snapshot.state)&&
+              <WaitEstimate key={snapshot.job_id} id={snapshot.job_id} ru={uiLocale==="ru"}/>}
           </>}
           {hasResult?<>
             <button className="secondary bridge-next-dream" disabled={busy} onClick={reset}>{t.newDream}</button>

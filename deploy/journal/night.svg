@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-label="Поезд под луной уходит вдоль горного озера" role="img" viewBox="0 0 640 376">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#211844"/><stop offset=".44" stop-color="#805ca5"/><stop offset=".74" stop-color="#ffb198"/><stop offset="1" stop-color="#e7b5ca"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#efacac"/><stop offset=".5" stop-color="#926bab"/><stop offset="1" stop-color="#534278"/></linearGradient>
+<radialGradient id="haze"><stop stop-color="#ffffce" stop-opacity=".85"/><stop offset="1" stop-color="#ffcab2" stop-opacity="0"/></radialGradient>
+<pattern id="stars" width="157" height="103" patternUnits="userSpaceOnUse"><path fill="#fffbe0" d="M37 18h1v1h-1zm69 9h2v2h-2zM13 68h1v1h-1zm95 28h1v1h-1zM75 67h1v1h-1z"/><circle cx="130" cy="64" r=".9" fill="#ffe2cd"/></pattern>
+<pattern id="coach" width="105" height="29" patternUnits="userSpaceOnUse"><rect width="102" height="26" rx="4" fill="#221b42"/><path stroke="#f8a076" stroke-width="1.5" d="M1 22h100"/><path stroke="#fddaa2" stroke-width="9" stroke-dasharray="9 3" d="M8 13h82"/><path d="M20 13h9m36 0h9" stroke="#cf856e" stroke-width="9"/></pattern>
+<g id="fir"><path d="M0 0l-11 38 6-4-14 34 9-4-17 33 11-3-18 37h68L16 94l11 3L10 64l9 4L5 34l6 4Z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h640v376H0z"/><path fill="url(#stars)" d="M0 0h640v228H0z"/>
+<circle cx="442" cy="126" r="141" fill="url(#haze)"/><circle cx="442" cy="126" r="63" fill="#fff4d5"/>
+<path d="M92 70h11l3-14 3 14h11l-11 3-3 14-3-14zM310 118h6l2-9 2 9h6l-6 2-2 8-2-8z" fill="#fff9cd"/>
+<path d="M79 122l170-87" stroke="#fce4e2" stroke-width="1.4" opacity=".6"/>
+<path fill="#b280a3" d="M0 209l54-28 33 18 47-5 38 14 67-41 37 10 54-22 60 41 59-15 58-38 66 40 67-24v138H0z"/>
+<path fill="#76568c" d="M0 170l99 20 62 38 48-5 65-18 46 21 117-18 47 5 97-45 59-56v153H0z"/>
+<path fill="#533e73" d="M0 194q108-1 214 61l127 12 171-32 128-54v105H0z"/>
+<path fill="url(#lake)" d="M0 264h640v112H0z"/>
+<path stroke="#ffdaa9" stroke-width="2" opacity=".72" d="M397 269h84m-62 7h66m-82 6h59m-20 7h49m-96 6h65m-31 6h61m-84 6h40m-23 8h32m-19 6h39m-70 8h38m-14 8h52m-77 9h33"/>
+<g transform="translate(-60 226) skewY(1.7)">
+<path d="M0 0h505v26H0z" fill="url(#coach)"/>
+<path d="M500 0h54q14 0 31 18v8h-85Z" fill="#241b43"/><path fill="#ffd385" d="M518 8h38l10 9h-48z"/><circle fill="#fffbe5" cx="582" cy="19" r="3"/>
+<path d="M588 19l98-22v34Z" fill="#fff0bc" opacity=".37"/>
+<path stroke="#281e4b" stroke-width="8" d="M0 29h720"/>
+<path fill="#302251" fill-rule="evenodd" d="M0 30h730v129H0zM128 159V95a51 51 0 0 1 102 0v64zM253 159V95a51 51 0 0 1 102 0v64zM378 159V95a51 51 0 0 1 102 0v64zM503 159V95a51 51 0 0 1 102 0v64z"/>
+</g>
+<g fill="#21193d"><use href="#fir" transform="translate(40 107) scale(2.2)"/><use href="#fir" transform="translate(115 214) scale(1.3)"/><use href="#fir" transform="translate(622 143) scale(1.9)"/><use href="#fir" transform="translate(556 253)"/><path d="M0 279Q97 290 215 376H0zm640 20L453 376h187z"/></g></svg>

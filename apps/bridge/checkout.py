@@ -70,6 +70,7 @@ def reconcile(queue, order, origin, transport=None):
                     raise BridgeError("order_needs_review")
                 response = client.post(BASE, headers={"Idempotence-Key": order["ref"]}, json={
                     "amount": {"value": PRICE, "currency": "RUB"}, "capture": True,
+                    **({"payment_method_data": {"type":"sbp"}} if order["method"] == "sbp" else {}),
                     "confirmation": {"type": "redirect", "return_url": origin + "/bridge"},
                     "metadata": {"order": order["ref"]}, "description": "Sonnic · тестовый разбор"})
             response.raise_for_status()
@@ -88,15 +89,17 @@ def reconcile(queue, order, origin, transport=None):
     return {"status": status, "redirect": redirect}
 
 
-def checkout(queue, actor, job_id, origin, transport=None):
+def checkout(queue, actor, job_id, origin, transport=None, method="checkout"):
     queue.require(actor, "site")
+    if method not in ("checkout", "sbp"):
+        raise BridgeError("invalid_payment_method")
     with queue.db() as db:
         job = queue.owned(db, actor, job_id)
         if (job["data_class"] != "synthetic" or job["state"] != "completed"
                 or not ExtendedOutput.model_validate_json(job["output"]).deep or not credentials()):
             raise BridgeError("sandbox_disabled")
-        db.execute("INSERT OR IGNORE INTO test_orders(job,ref,status,created) VALUES(?,?,'creating',?)",
-                   (str(job_id), str(uuid4()), queue.clock()))
+        db.execute("INSERT OR IGNORE INTO test_orders(job,ref,status,created,method) VALUES(?,?,'creating',?,?)",
+                   (str(job_id), str(uuid4()), queue.clock(), method))
         order = db.execute("SELECT * FROM test_orders WHERE job=?", (str(job_id),)).fetchone()
     return reconcile(queue, order, origin, transport)
 

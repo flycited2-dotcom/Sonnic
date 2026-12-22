@@ -357,3 +357,8 @@ body:has(.bridge-shell){background-color:#f5f2f7;background-image:radial-gradien
 .bridge-shell .full-reading summary{color:#533074;line-height:1.55;padding:10px 0;font-weight:600}
 .bridge-shell .full-reading h4{margin:18px 0 4px;color:#522977}
 .bridge-shell .full-reading p{line-height:1.6;font-size:17px;margin:6px 0 16px}
+.bridge-shell .wait-estimate{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:20px 0;color:#51356d;line-height:1.5}
+.bridge-shell .wait-estimate strong{font:650 24px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.bridge-shell .wait-estimate progress{width:100%;height:7px;accent-color:#664390;border:0;border-radius:8px;overflow:hidden;background:#e8dff2}
+.bridge-shell .wait-estimate progress::-webkit-progress-bar{background:#e8dff2}
+.bridge-shell .wait-estimate progress::-webkit-progress-value{background:#664390;border-radius:8px}

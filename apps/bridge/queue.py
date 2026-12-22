@@ -58,6 +58,8 @@ class Queue:
             db.execute("""CREATE TABLE IF NOT EXISTS test_orders (
                 job TEXT PRIMARY KEY, ref TEXT UNIQUE NOT NULL, provider_id TEXT UNIQUE,
                 created REAL NOT NULL, status TEXT NOT NULL, redirect TEXT)""")
+            if "method" not in {row[1] for row in db.execute("PRAGMA table_info(test_orders)")}:
+                db.execute("ALTER TABLE test_orders ADD COLUMN method TEXT NOT NULL DEFAULT 'checkout'")
             columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             if "data_class" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN data_class TEXT NOT NULL DEFAULT 'synthetic'")
@@ -71,6 +73,10 @@ class Queue:
             db.execute("""CREATE TABLE IF NOT EXISTS dispatch_claims (
                 key TEXT PRIMARY KEY, worker TEXT NOT NULL, job TEXT NOT NULL,
                 lease TEXT NOT NULL, attempt INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS admission (
+                owner TEXT NOT NULL, created REAL NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS admission_window ON admission(owner,created)")
+            db.execute("CREATE INDEX IF NOT EXISTS job_age ON jobs(data_class,created)")
 
     @contextmanager
     def db(self):
@@ -102,9 +108,27 @@ class Queue:
     def expire(self, db):
         # Run in the same transaction as the action: no stale pre-lock check.
         now = self.clock()
+        # A session lasts one day. Keep billing totals independent of personal content.
+        old = "SELECT id FROM jobs WHERE data_class='personal' AND processing_transport='openai_api' AND created<=?"
+        db.execute("DELETE FROM dispatch_claims WHERE job IN (" + old + ")", (now-86400,))
+        db.execute("DELETE FROM jobs WHERE id IN (" + old + ")", (now-86400,))
+        db.execute("DELETE FROM admission WHERE created<=?", (now-86400,))
         db.execute("""UPDATE jobs SET state='expired', error='deadline'
             WHERE state IN ('queued','leased','awaiting_review')
             AND (deadline<=? OR (state='leased' AND lease_until<=?))""", (now, now))
+
+    def admit(self, db, owner):
+        if self.processing_transport != 'openai_api':
+            return
+        # Runs inside BEGIN IMMEDIATE, after checking the idempotency key.
+        # Deleting a story must not reset its cost limit.
+        now = self.clock()
+        total, recent = db.execute(
+            "SELECT count(*),coalesce(sum(created>?),0) FROM admission WHERE owner=?",
+            (now-600, owner)).fetchone()
+        if total >= 20 or recent >= 5:
+            raise BridgeError("rate_limited")
+        db.execute("INSERT INTO admission VALUES(?,?)", (owner, now))
 
     def enqueue(self, actor: Principal, case_id: str, request_key: UUID) -> str:
         self.require(actor, "site")
@@ -134,6 +158,7 @@ class Queue:
             count = db.execute("SELECT count(*) FROM jobs WHERE state IN ('queued','leased','awaiting_review')").fetchone()[0]
             if count >= 20:
                 raise BridgeError("queue_full")
+            self.admit(db, actor.owner)
             job_id = str(uuid4())
             db.execute("INSERT INTO jobs(id,owner,request_key,case_id,input,input_hash,data_class,processing_transport,state,created,deadline) VALUES(?,?,?,?,?,?,?,?,'queued',?,?)",
                        (job_id, actor.owner, str(request_key), case_id, raw, digest(raw), data_class,
@@ -214,6 +239,7 @@ class Queue:
                 raise BridgeError('provider_changed')
             if row["state"] not in {"expired", "failed"} or row["attempt"] >= 3:
                 raise BridgeError("retry_not_allowed")
+            self.admit(db, actor.owner)
             db.execute("UPDATE jobs SET state='queued',deadline=?,lease_id=NULL,claim_key=NULL,worker=NULL,output=NULL,output_hash=NULL,reviewer=NULL,error=NULL WHERE id=?",
                        (self.clock()+self.job_ttl, str(job_id)))
 
@@ -273,9 +299,15 @@ class Queue:
                           'locale': output.output_locale, 'outcome': output.outcome,
                           'reflection': output.reflection.model_dump() if output.reflection else None,
                           'safe_message': output.safe_message}
-            if output and output.deep and row['state']=='completed' and row['data_class']=='synthetic':
-                from .checkout import offer
-                public['offer'] = offer(db, row, output)
+            if output and output.deep and row['state']=='completed':
+                if row['data_class']=='synthetic':
+                    from .checkout import offer
+                    public['offer'] = offer(db, row, output)
+                elif row['processing_transport']=='openai_api':
+                    from .prompt import deep_enabled
+                    if deep_enabled():
+                        # The free preview does not create an order or contact a bank.
+                        public['offer'] = {"mode":"preview","reading":output.deep.model_dump()}
             return {'job_id': row['id'], 'state': row['state'], 'attempt': row['attempt'], 'error': row['error'],
                     'data_class': row['data_class'],
                     'case_id': row['case_id'], 'dream_text': json.loads(row['input']).get('dream_text'),

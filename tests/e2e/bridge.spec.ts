@@ -54,7 +54,7 @@ for (const width of [320,360,390,430]) {
     await page.getByLabel(english?'Your dream':'Ваш сон',{exact:true}).fill(dreamText);
     await expect(send).toBeDisabled();
     await page.locator('.bridge-privacy-details summary').click();
-    await expect(page.locator('.bridge-privacy-details')).toContainText('OpenAI');
+    await expect(page.locator('.bridge-privacy-details')).toContainText(english?'external service':'внешнему сервису');
     await page.locator('.bridge-privacy-details summary').click();
     await page.getByRole('checkbox').check();
     await send.click();
@@ -227,6 +227,25 @@ test("lost create response reuses the idempotency key", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Сон сохранён и ждёт разбора" })).toBeVisible();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
+});
+
+test("estimated wait survives reload, stays honest past 40 seconds and never delays results",async({page})=>{
+  await mockBase(page);
+  await page.clock.install();
+  let completed=false;
+  await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot(completed?"completed":"leased")}));
+  await page.goto("/bridge?job="+jobId);
+  await expect(page.getByRole("timer")).toHaveText(/0:(39|40)/);
+  await page.clock.fastForward(11000);
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText(/0:2[6789]/);
+  await page.clock.fastForward(34000);
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.locator(".wait-estimate")).toContainText("Нужно чуть больше времени");
+  completed=true;
+  await page.clock.fastForward(2200);
+  await expect(page.locator(".bridge-answer h2")).toHaveText(answer.reflection.title);
+  await expect(page.locator(".wait-estimate")).toHaveCount(0);
 });
 
 test("queued job completes automatically without handoff or review", async ({ page }) => {
@@ -603,7 +622,7 @@ for(const width of [320,360,390,430])for(const english of [false,true]) {
     await expect(result).toBeFocused();
     await expect(result.getByRole('heading',{name:english?'Your reflection':'Ваш разбор',exact:true})).toBeInViewport();
     await expect(result.getByText(english?'A question for yourself':'Вопрос к себе',{exact:true})).toBeVisible();
-    await expect(result).toContainText(english?'There is no need to reply on this page.':'Отвечать на сайте не нужно.');
+    await expect(result).toContainText(english?'There is no need to reply on this page.':'Можно просто ответить себе.');
     await expect(result.getByRole('textbox')).toHaveCount(0);
     const details=page.locator('.bridge-result-details'),summary=details.locator(':scope > summary');
     await expect(details).toHaveJSProperty('open',false);
@@ -751,13 +770,15 @@ for(const width of [320,360,390,430]){
     await page.locator(".reading-example summary").click();
     await expect(page.locator(".reading-example")).toContainText("опоздал");
     await page.evaluate(id=>sessionStorage.setItem("sonnic.bridge.job",id),jobId);
-    const reading={connection:"Важная связь",alternative:"Другой взгляд",practice:"Наблюдение"};
+    const reading={connection:answer.reflection.key_connection+" Важная связь",alternative:"Другой взгляд",practice:"Наблюдение"};
     await page.route(`**/api/v1/bridge/jobs/${jobId}`,route=>route.fulfill({json:snapshot("completed",{result:{...answer,offer:{mode:"preview",reading}}})}));
     await page.reload();
     await expect(page.locator(".bridge-result")).toBeFocused();
     expect(page.url()).not.toContain(jobId);
     await page.locator(".full-reading summary").click();
     await expect(page.locator(".full-reading")).toContainText(reading.alternative);
+    await expect(page.locator(".full-reading")).toContainText("Важная связь");
+    await expect(page.locator(".full-reading")).not.toContainText(answer.reflection.key_connection);
     await page.getByText("Откликнулось",{exact:true}).click();
     await expect(page.locator(".reading-vote")).toContainText("Спасибо");
     expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain(dreamText);
@@ -768,6 +789,10 @@ for(const width of [320,360,390,430]){
     await page.locator(".journal-list>summary").click();
     await page.locator(".journal-list details summary").click();
     await expect(page.locator(".journal-list")).toContainText(dreamText);
+    await expect(page.locator(".journal-list")).toContainText(reading.alternative);
+    await expect(page.locator(".journal-list")).toContainText(reading.practice);
+    await expect(page.locator(".journal-list")).toContainText("Важная связь");
+    expect((await page.locator(".journal-list").innerText()).split(answer.reflection.key_connection)).toHaveLength(2);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.locator(".journal-list").screenshot({path:`test-results/journal-${width}-${test.info().project.name}.png`,scale:"css"});
     await page.getByText("Удалить из дневника",{exact:true}).click();
@@ -792,7 +817,8 @@ test("test checkout only unlocks the full reading after the server refresh",asyn
   await page.goto("/bridge");
   await expect(page.locator(".full-reading")).toContainText("без списания");
   await expect(page.locator("body")).not.toContainText("Уникальная связь");
-  await page.locator(".full-reading button").click();
+  await expect(page.getByRole("button",{name:/СБП/})).toBeVisible();
+  await page.getByRole("button",{name:/Тестовая оплата/}).click();
   await page.locator(".full-reading summary").click();
   await expect(page.locator(".full-reading")).toContainText("Уникальная связь");
   await page.reload();

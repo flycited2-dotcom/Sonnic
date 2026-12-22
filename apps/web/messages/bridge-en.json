@@ -4,7 +4,7 @@
   "homeAria": "Sonnic — home",
   "navigationAria": "Navigation",
   "howLink": "How it works",
-  "beta": "Closed beta",
+  "beta": "Examples",
   "switchLanguage": "Переключить интерфейс на русский",
   "bannerTitle": "Free reflection",
   "bannerSynthetic": "Testing with fictional dreams. Please do not send personal stories yet.",
@@ -16,14 +16,14 @@
   "introEyebrow": "A SPACE FOR YOUR DREAMS",
   "introTitle": "Listen inward.",
   "introTitleEmphasis": "Begin with a dream.",
-  "introBody": "Images, feelings, and your own associations can open a calm reflection on what stayed with you.",
+  "introBody": "Describe what happened and how it felt. Your reading will show how one detail can change the meaning of the whole story.",
   "introHelp": "There are no universal symbol meanings or predictions here. You decide what resonates with your experience.",
   "storyEyebrow": "YOUR ACCOUNT",
   "formTitle": "Tell us your dream",
   "formDescription": "Type or dictate your dream. You can edit the text before sending it.",
   "dreamLabel": "Your dream",
   "example": "Use an example",
-  "dreamPlaceholder": "I missed my train and suddenly felt relieved…",
+  "dreamPlaceholder": "Type your dream here or tap “Speak your dream”.",
   "limit": "20 characters minimum",
   "emotionLabel": "Feeling after waking",
   "optional": "optional",
@@ -110,7 +110,7 @@
     },
     {
       "question": "Do I need to pay?",
-      "answer": "The short beta reflection is free. Payments and the deep reflection flow are not connected yet."
+      "answer": "The first reflection and saving it in your journal are free. No card is required."
     }
   ],
   "footerPrimary": "☾ Sonnic · a space for reflection",
@@ -153,11 +153,11 @@
     "faqs": [
       {
         "question": "How long does a response take?",
-        "answer": "The wait depends on the story length, queue, and service availability. Dreams are processed one at a time, and the response appears automatically. Service limits may temporarily pause processing. Each job has an overall ten-minute limit."
+        "answer": "You will see an estimated wait time. The reading appears as soon as it is ready, without refreshing."
       },
       {
         "question": "Where are the text and response stored?",
-        "answer": "The text and response are stored on the Sonnic server. The text is sent to OpenAI for reflection. API response storage is disabled; this does not exclude service retention under OpenAI policies. Deleting on this site removes the active Sonnic record; it does not delete copies held by processing providers or backup archives. Sonnic does not store audio. Please use fictional dreams only for now."
+        "answer": "Your story and reading are available in this browser session. The active server record is cleared after 24 hours or earlier if you delete it. Saving a copy to the journal is optional. Delete it separately on shared devices."
       },
       {
         "question": "Why might voice input be unavailable?",
@@ -165,7 +165,7 @@
       },
       {
         "question": "Do I need to pay?",
-        "answer": "The short beta reflection is free. Payments and the deep reflection flow are not connected yet."
+        "answer": "The first reflection and saving it in your journal are free. No card is required."
       }
     ],
     "states": {
@@ -175,7 +175,7 @@
       "login_required": "Processing is paused until the operator checks the service connection.",
       "lease_expired": "The service did not return a response in time. You can try again."
     },
-    "privacyDetails": "The text and response are stored on the Sonnic server. The text is sent to OpenAI for reflection. API response storage is disabled; this does not exclude service retention under OpenAI policies. Deleting on this site removes the active Sonnic record; it does not delete copies held by processing providers or backup archives. Sonnic does not store audio. Please use fictional dreams only for now."
+    "privacyDetails": "With your permission, your text and waking emotion are sent to an external service for automated processing. Leave out names and contact details. Active records are cleared from Sonnic after 24 hours. You can delete yours earlier. Backups and service records are separate. Your browser may use its own speech service. Sonnic does not store audio."
   },
   "unconfigured": {
     "privacyDetails": "The text and response are stored on the Sonnic server. Terms for sending text to an external processing service will appear once the connection is checked. Sending is unavailable until then. Sonnic does not store audio.",
@@ -197,7 +197,7 @@
       },
       {
         "question": "Do I need to pay?",
-        "answer": "The short beta reflection is free. Payments and the deep reflection flow are not connected yet."
+        "answer": "The first reflection and saving it in your journal are free. No card is required."
       }
     ],
     "states": {
@@ -229,7 +229,7 @@
     "provider_rate_limited": "The service has reached its processing limit. Try again later.",
     "provider_unavailable": "The reflection service is temporarily unavailable. Try again later.",
     "provider_credit": "Processing is paused until the operator adds service credit.",
-    "budget_exceeded": "The beta processing limit has been reached. Try again later.",
+    "budget_exceeded": "Reflections are temporarily paused. Please try later.",
     "browser_unavailable": "The processor is temporarily unavailable.",
     "generation_timeout": "The reflection was not completed in time. You can try again.",
     "invalid_model_output": "The response did not meet the reflection requirements. You can try again.",
@@ -244,12 +244,13 @@
     "review_rejected": "The reflection was rejected. You can start another attempt.",
     "lease_expired": "The service did not return a response in time. You can try again.",
     "job_expired": "The waiting period ended. You can try again.",
-    "invalid_input": "Check the dream text: it must contain 20 to 10,000 characters."
+    "invalid_input": "Check the dream text: it must contain 20 to 10,000 characters.",
+    "rate_limited": "You have sent several dreams. Please try later. Your text stays in this tab."
   },
   "formOptions": "Voice and reflection settings",
   "originalDream": "View your original dream",
   "requestRegion": "Your request",
   "resultReady": "Your reflection is ready",
-  "printLabel": "View a moonlit postcard with your dream title",
-  "download": "Download postcard"
+  "printLabel": "Your dream illustration",
+  "download": "Download illustration"
 }
